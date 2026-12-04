@@ -29,6 +29,7 @@ Nothing is published to PyPI: users install a tag from GitHub.
 
 1. `uv version --bump rc` (giving e.g. `0.5.0rc1`), or `--bump stable` for a full release, and commit.
 2. `just tag`, then `just release`.
+   For a stable version, `just tag` first runs `just stable-deps`, which refuses while any runtime dependency allows a pre-release (such as `xarray-annotated>=0.9.0rc2`): release that dependency first, then raise the lower bound.
 3. After a full release, `uv version --bump minor --bump dev` and commit, so a git install of `main` does not report the released version.
 
 The docs site deploys only on a stable release, so it documents the latest release.
