@@ -49,7 +49,7 @@ FREQ_COLOR_CYCLE: tuple[str, ...] = (
 )
 
 DEFAULT_PALETTE: dict[str, str] = {
-    "output": "#e7298a",  # border highlight on requested output nodes
+    "output": "#333333",  # double border on requested output nodes
     "fault": "#d62728",  # nodes and edges with a contract fault
 }
 """Colours for the fixed, non-frequency categories. A `[palette]` entry may also name

@@ -77,9 +77,10 @@ def make_style_function(
 
     Nodes are filled by their **declared frequency** (`freq_map`, read off the DAG's
     contracts — not guessed from name suffixes), and nodes corresponding to requested
-    outputs additionally get a thick coloured border so the pipeline's end products
-    stand out.  Units are *not* handled here (the style hook cannot set a node's
-    label); they are injected later by `relabel_with_units`.
+    outputs additionally get a double border so the pipeline's end products stand
+    out, whatever colour a contract fault outlines them in. Units are *not* handled
+    here (the style hook cannot set a node's label); they are injected later by
+    `relabel_with_units`.
     """
     from dotdoc.hamilton import compose_styles, fill_by
 
@@ -88,7 +89,7 @@ def make_style_function(
     ) -> tuple[dict, str | None, str | None]:
         if node.name not in output_vars:
             return {}, node_class, None
-        attrs = {"color": spec.palette["output"], "penwidth": "2.5"}
+        attrs = {"color": spec.palette["output"], "peripheries": "2", "penwidth": "1.5"}
         return attrs, node_class, "output"
 
     return compose_styles(

@@ -29,11 +29,13 @@ tooltips = true
 # colours are assigned automatically from a qualitative cycle in first-seen order.
 #
 # Name a frequency here to pin its colour, so it stays the same across renders and
-# across pipelines. `output` is the border drawn around the requested output nodes.
+# across pipelines. `output` is the double border drawn around the requested output
+# nodes, and `fault` the outline of nodes and edges with a contract fault.
 [palette]
 "7D" = "#8da0cb"
 "1ME" = "#a6d854"
-output = "#e7298a"
+output = "#333333"
+fault = "#d62728"
 
 # Graphviz graph/node/edge attributes, passed straight through to graphviz.
 # See https://graphviz.org/doc/info/attrs.html for the full list.

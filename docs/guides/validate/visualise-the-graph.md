@@ -44,7 +44,7 @@ print(graph_example())
 
 - It draws what the `[outputs.*]` sections need; pass `--all-nodes` to draw every node the config's modules define.
   A config with no outputs draws every node.
-- Each node shows its declared unit, and requested outputs are outlined.
+- Each node shows its declared unit, and requested outputs have a double border.
 - Nodes, and the edges leaving them, are coloured by their declared `freq` contract, never by section label; a node with no declared frequency is left uncoloured.
 - A node's data inputs and its config are drawn as separate tables, and the config table shows each value in use: the config's, or else the function's default.
 - In SVG output, hovering over a node shows the first paragraph of its docstring and its declared contract (unit, dims, dtype, coords, freq).
