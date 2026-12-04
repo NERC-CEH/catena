@@ -17,6 +17,7 @@ from xarray_annotated.schema import Coords, Dims, Dtype
 from catena.build import build_driver
 from catena.config import NodeSpec, ResampleSpec
 from catena.contract_check import (
+    _dag_contract_faults,
     check_dag_contracts,
     check_input_contracts,
     dag_contract_conflicts,
@@ -786,6 +787,25 @@ class TestSchemaInputCheck:
             pytest.raises(CatenaValueError, match="malformed contract declaration"),
         ):
             check_dag_contracts(dr)
+
+    def test_faults_name_the_malformed_end_and_skip_it(self, register):
+        def first(x: Annotated[xr.DataArray, xra.Unit("not_a_unit")]) -> xr.DataArray:
+            return x
+
+        def second(x: Annotated[xr.DataArray, xra.Unit("Pa")]) -> xr.DataArray:
+            return x
+
+        def third(x: Annotated[xr.DataArray, xra.Unit("K")]) -> xr.DataArray:
+            return x
+
+        dr = _build(register("sci_malformed_faults", first, second, third))
+        with xra.enabled(True):
+            faults = _dag_contract_faults(dr)
+        found = {(fault.kind, ends) for fault, ends in faults}
+        assert found == {
+            ("contract_malformed", ("first",)),
+            ("contract_conflict", ("second", "third")),
+        }
 
     @pytest.mark.parametrize(
         "marker",

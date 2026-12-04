@@ -82,7 +82,13 @@ Structural mistakes that a config file hides are obvious in the graph:
 - Two chains that should have met but did not, usually because a name differs by a suffix.
 - A node in the wrong colour: a `freq` contract says something you did not intend.
 
-`catena graph` builds the driver, so it also runs the contract check: if the config draws, its declared edges agree.
+- A node with a red double border: its contract conflicts with another node's, or is malformed.
+
+`catena graph` runs the contract check, and draws the graph even when it fails.
+The nodes at each fault get a red double border: both ends of a conflict, whose edge is red too where there is one, or the node whose declaration is malformed.
+In SVG output each node's tooltip names its faults.
+The faults are also printed as a warning, or raised as a `ContractFaultWarning` from `build_graph`.
+The palette's `fault` entry sets the colour.
 
 ## Customising the styling
 
@@ -209,5 +215,7 @@ kwargs["custom_style_function"] = compose_styles(
 )
 style.apply(dr.display_all_functions(**kwargs))
 ```
+
+Avoid double borders (`peripheries`) in your own styling: catena draws them only around nodes with a contract fault.
 
 To leave out catena's styling entirely, call Hamilton's method without `GraphStyle`.
