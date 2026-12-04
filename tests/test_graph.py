@@ -1088,10 +1088,14 @@ class TestContractConflicts:
         "node", ["kelvin", "celsius", "rainfall", "rainfall_m", "malformed"]
     )
     def test_ends_are_outlined(self, conflict_source, node):
-        assert f'color="{self.conflict}"' in _node_line(conflict_source, node)
+        line = _node_line(conflict_source, node)
+        assert f'color="{self.conflict}"' in line
+        assert "peripheries=2" in line
 
     def test_uninvolved_node_is_not_outlined(self, conflict_source):
-        assert self.conflict not in _node_line(conflict_source, "fine")
+        line = _node_line(conflict_source, "fine")
+        assert self.conflict not in line
+        assert "peripheries" not in line
 
     def test_edge_between_ends_is_coloured_last(self, conflict_source):
         line = _edge_line(conflict_source, "kelvin", "celsius")

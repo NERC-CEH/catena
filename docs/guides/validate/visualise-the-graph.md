@@ -44,7 +44,7 @@ print(graph_example())
 
 - It draws what the `[outputs.*]` sections need; pass `--all-nodes` to draw every node the config's modules define.
   A config with no outputs draws every node.
-- Each node shows its declared unit, and requested outputs have a double border.
+- Each node shows its declared unit, and requested outputs are outlined.
 - Nodes, and the edges leaving them, are coloured by their declared `freq` contract, never by section label; a node with no declared frequency is left uncoloured.
 - A node's data inputs and its config are drawn as separate tables, and the config table shows each value in use: the config's, or else the function's default.
 - In SVG output, hovering over a node shows the first paragraph of its docstring and its declared contract (unit, dims, dtype, coords, freq).
@@ -82,10 +82,10 @@ Structural mistakes that a config file hides are obvious in the graph:
 - Two chains that should have met but did not, usually because a name differs by a suffix.
 - A node in the wrong colour: a `freq` contract says something you did not intend.
 
-- A node outlined in red: its contract conflicts with another node's, or is malformed.
+- A node with a red double border: its contract conflicts with another node's, or is malformed.
 
 `catena graph` runs the contract check, and draws the graph even when it fails.
-The nodes at each fault are outlined in red: both ends of a conflict, as is the edge between them where there is one, or the node whose declaration is malformed.
+The nodes at each fault get a red double border: both ends of a conflict, whose edge is red too where there is one, or the node whose declaration is malformed.
 In SVG output each node's tooltip names its faults.
 The faults are also printed as a warning, or raised as a `ContractFaultWarning` from `build_graph`.
 The palette's `fault` entry sets the colour.
@@ -215,5 +215,7 @@ kwargs["custom_style_function"] = compose_styles(
 )
 style.apply(dr.display_all_functions(**kwargs))
 ```
+
+Avoid double borders (`peripheries`) in your own styling: catena draws them only around nodes with a contract fault.
 
 To leave out catena's styling entirely, call Hamilton's method without `GraphStyle`.
