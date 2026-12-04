@@ -82,7 +82,13 @@ Structural mistakes that a config file hides are obvious in the graph:
 - Two chains that should have met but did not, usually because a name differs by a suffix.
 - A node in the wrong colour: a `freq` contract says something you did not intend.
 
-`catena graph` builds the driver, so it also runs the contract check: if the config draws, its declared edges agree.
+- A node outlined in red: its contract conflicts with another node's, or is malformed.
+
+`catena graph` runs the contract check, and draws the graph even when it fails.
+The nodes at each fault are outlined in red: both ends of a conflict, as is the edge between them where there is one, or the node whose declaration is malformed.
+In SVG output each node's tooltip names its faults.
+The faults are also printed as a warning, or raised as a `ContractFaultWarning` from `build_graph`.
+The palette's `fault` entry sets the colour.
 
 ## Customising the styling
 

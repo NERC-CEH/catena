@@ -33,6 +33,7 @@ import html
 import importlib
 import inspect
 import re
+import warnings
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -40,11 +41,12 @@ from typing import TYPE_CHECKING, Any
 from hamilton import graph_types
 from hamilton.driver import Driver
 from hamilton.settings import ENABLE_POWER_USER_MODE
-from xarray_annotated import Declared
+from xarray_annotated import Declared, declaration_from_hint
 
 from .build import build_driver_from_config
-from .contract_check import _collect_declarations
+from .contract_check import _collect_declarations, _dag_contract_faults
 from .errors import CatenaValueError
+from .faults import Fault
 from .graph_style import FREQ_COLOR_CYCLE, GraphvizSpec, load_graphviz_spec
 from .io import get_final_vars
 from .nodegen import GENERATED_MODULE_PREFIX
@@ -58,7 +60,11 @@ if TYPE_CHECKING:
     import graphviz
     from dotdoc.hamilton import LinkFunction, StyleFunction
 
-__all__ = ["GraphStyle", "build_graph"]
+__all__ = ["ContractFaultWarning", "GraphStyle", "build_graph"]
+
+
+class ContractFaultWarning(UserWarning):
+    """Warning that a drawn DAG has contract faults."""
 
 
 def make_style_function(
@@ -107,12 +113,13 @@ def _format_declared(decl: Declared) -> list[str]:
     return lines
 
 
-def _tooltip_style(dr: Driver) -> "StyleFunction":
+def _tooltip_style(dr: Driver, faults: Mapping[str, list[str]]) -> "StyleFunction":
     """Build the style function giving each function node its tooltip.
 
     A tooltip is the first paragraph of the docstring of the function that
     defines the node, then the node's declared output contract, one facet per
-    line. Field nodes get the contract only.
+    line, then each contract fault the node is at. Field nodes get the
+    contract and faults only.
     """
     from dotdoc import summary
     from dotdoc.hamilton import tooltip_style
@@ -125,6 +132,7 @@ def _tooltip_style(dr: Driver) -> "StyleFunction":
         lines = [doc] if fn is not None and (doc := summary(fn)) else []
         if node.name in produced:
             lines.extend(_format_declared(produced[node.name][0]))
+        lines.extend(faults.get(node.name, ()))
         return lines
 
     return tooltip_style(dr, tooltip)
@@ -179,6 +187,23 @@ def _node_maps(dr: Driver) -> tuple[dict[str, str], dict[str, str]]:
         if decl.freq is not None:
             freqs[name] = decl.freq.freq
     return units, freqs
+
+
+def _input_units(dr: Driver) -> dict[tuple[str, str], str]:
+    """Return `(consumer, input) -> unit` for each declared unit on a node's input.
+
+    Two consumers of one input may declare different units for it, so each
+    node's input table shows the unit that node declares.
+    """
+    units: dict[tuple[str, str], str] = {}
+    for node in dr.graph.get_nodes():
+        if node.user_defined:
+            continue
+        for dep, (hint, _) in node.input_types.items():
+            decl = declaration_from_hint(hint)
+            if decl is not None and decl.unit is not None:
+                units[node.name, dep] = decl.unit.unit
+    return units
 
 
 def assign_freq_colors(
@@ -428,7 +453,11 @@ def draw_frequency_swatches(
     body[start + 1 : end] = [*entries, *swatches]
 
 
-def relabel_with_units(digraph: "graphviz.Digraph", unit_map: dict[str, str]) -> None:
+def relabel_with_units(
+    digraph: "graphviz.Digraph",
+    unit_map: dict[str, str],
+    input_units: Mapping[tuple[str, str], str] | None = None,
+) -> None:
     """Rewrite node labels in-place so the unit replaces the `DataArray` type.
 
     Hamilton renders every function node's label as `name` over the type string
@@ -436,13 +465,18 @@ def relabel_with_units(digraph: "graphviz.Digraph", unit_map: dict[str, str]) ->
     tables of `name`/type rows.  Since virtually every node is a `DataArray`,
     that type text is noise; here we swap it for the declared unit in both places.
     Nodes with no declared unit keep their original (informative) type.
-    """
 
-    def _row(match: "re.Match[str]") -> str:
-        unit = unit_map.get(match.group("name"))
+    A row of node `X`'s input table (`_X_inputs`) shows the unit `X` declares for
+    that input, from `input_units` keyed by `(X, input)`, or else `unit_map`'s.
+    """
+    input_units = input_units or {}
+
+    def _row(match: "re.Match[str]", consumer: str) -> str:
+        name = match.group("name")
+        unit = input_units.get((consumer, name), unit_map.get(name))
         if unit is None:
             return match.group(0)
-        return f"<td>{match.group('name')}</td><td>{html.escape(unit)}</td>"
+        return f"<td>{name}</td><td>{html.escape(unit)}</td>"
 
     for i, line in enumerate(digraph.body):
         if "[label=<" not in line:
@@ -452,7 +486,8 @@ def relabel_with_units(digraph: "graphviz.Digraph", unit_map: dict[str, str]) ->
         if unit:
             line = line.replace("<i>DataArray</i>", f"<i>{html.escape(unit)}</i>", 1)
         if "<table" in line:
-            line = _INPUT_ROW_RE.sub(_row, line)
+            consumer = name.removeprefix("_").removesuffix("_inputs")
+            line = _INPUT_ROW_RE.sub(lambda m, c=consumer: _row(m, c), line)
         digraph.body[i] = line
 
 
@@ -474,6 +509,41 @@ def color_edges_by_frequency(
             digraph.body[i] = line.rstrip("\n") + f' [color="{color}"]\n'
 
 
+def _fault_style(nodes: Iterable[str], color: str) -> "StyleFunction":
+    """Build the style function outlining the nodes at a contract fault."""
+    nodes = frozenset(nodes)
+
+    def outline(
+        *, node: graph_types.HamiltonNode, node_class: str
+    ) -> tuple[dict, str | None, str | None]:
+        if node.name not in nodes:
+            return {}, node_class, None
+        attrs = {"color": color, "penwidth": "3"}
+        return attrs, node_class, "contract fault"
+
+    return outline
+
+
+def color_fault_edges(
+    digraph: "graphviz.Digraph", edges: Iterable[tuple[str, str]], color: str
+) -> None:
+    """Colour and thicken in-place each drawn edge between two ends of a conflict."""
+    edges = frozenset(edges)
+    for i, line in enumerate(digraph.body):
+        if " -> " not in line:
+            continue
+        src, rest = line.split(" -> ", 1)
+        dst = re.split(r"[\s\[]", rest.strip(), maxsplit=1)[0]
+        if (src.strip().strip('"'), dst.strip('"')) not in edges:
+            continue
+        attrs = f'color="{color}" penwidth=3'
+        # Appended last, so it wins over a colour set earlier on the line.
+        if line.rstrip().endswith("]"):
+            digraph.body[i] = line.rstrip()[:-1] + f" {attrs}]\n"
+        else:
+            digraph.body[i] = line.rstrip("\n") + f" [{attrs}]\n"
+
+
 class GraphStyle:
     """catena's styling for a driver's DAG, applicable to any Hamilton view.
 
@@ -490,6 +560,18 @@ class GraphStyle:
 
     Everything shown is read off the whole DAG, so a node is styled the same
     in every view that draws it.
+
+    The DAG may have contract faults: build the driver with
+    `check_contracts=False` to draw one that has. The nodes at each fault (both
+    ends of a conflict, or the node with a malformed declaration) are outlined
+    in the palette's `fault` colour, as is the edge between a conflict's ends
+    where there is one, and each node's tooltip names its faults.
+
+    Attributes
+    ----------
+    faults
+        Each contract fault in the DAG: a `catena.faults.Fault` of kind
+        `contract_conflict` or `contract_malformed`.
     """
 
     def __init__(
@@ -498,20 +580,25 @@ class GraphStyle:
         spec: GraphvizSpec,
         outputs: frozenset[str],
         units: dict[str, str],
+        input_units: dict[tuple[str, str], str] | None = None,
         freqs: dict[str, str],
         freq_colors: dict[str, str],
         config_inputs: dict[str, dict[str, str]],
         tooltip_style: "StyleFunction | None",
         link_style: "StyleFunction | None",
+        faults: Iterable[tuple[Fault, tuple[str, ...]]] = (),
     ) -> None:
         self.spec = spec
         self.outputs = outputs
         self._units = units
+        self._input_units = input_units or {}
         self._freqs = freqs
         self._freq_colors = freq_colors
         self._config_inputs = config_inputs
         self._tooltip_style = tooltip_style
         self._link_style = link_style
+        self._faults = tuple(faults)
+        self.faults: list[Fault] = [fault for fault, _ in self._faults]
 
     @classmethod
     def from_driver(
@@ -543,15 +630,22 @@ class GraphStyle:
         if link is None and spec.link_function is not None:
             link = _import_function(spec.link_function, "link_function")
         units, freqs = _node_maps(dr)
+        faults = _dag_contract_faults(dr)
+        fault_notes: dict[str, list[str]] = {}
+        for fault, ends in faults:
+            for end in dict.fromkeys(ends):
+                fault_notes.setdefault(end, []).append(str(fault))
         return cls(
             spec=spec,
             outputs=frozenset(outputs),
             units=units,
+            input_units=_input_units(dr),
             freqs=freqs,
             freq_colors=assign_freq_colors(freqs, spec.palette),
             config_inputs=_config_inputs(dr, dr.graph.config),
-            tooltip_style=_tooltip_style(dr) if spec.tooltips else None,
+            tooltip_style=(_tooltip_style(dr, fault_notes) if spec.tooltips else None),
             link_style=None if link is None else link_style(dr, _skip_generated(link)),
+            faults=faults,
         )
 
     @property
@@ -559,7 +653,8 @@ class GraphStyle:
         """The Hamilton `custom_style_function` for this DAG.
 
         catena's frequency fill, output outline and tooltips, then the spec's
-        `style_function` and the links, each composed over the last.
+        `style_function`, the fault outline and the links, each composed over
+        the last.
         """
         from dotdoc.hamilton import compose_styles
 
@@ -572,6 +667,13 @@ class GraphStyle:
             styles.append(self._tooltip_style)
         if self.spec.style_function is not None:
             styles.append(_import_function(self.spec.style_function, "style_function"))
+        if self._faults:
+            styles.append(
+                _fault_style(
+                    (end for _, ends in self._faults for end in ends),
+                    self.spec.palette["fault"],
+                )
+            )
         if self._link_style is not None:
             styles.append(self._link_style)
         return compose_styles(*styles)
@@ -589,8 +691,8 @@ class GraphStyle:
 
         Separates config inputs into their own tables, puts each declared unit
         in place of the `DataArray` type, colours each edge by its source
-        node's declared frequency, and draws the legend's frequency swatches
-        afresh, without per-node attributes.
+        node's declared frequency, or by the conflict on it, and draws the
+        legend's frequency swatches afresh, without per-node attributes.
 
         Returns
         -------
@@ -598,8 +700,17 @@ class GraphStyle:
             `digraph` itself, for chaining.
         """
         separate_config_inputs(digraph, self._config_inputs)
-        relabel_with_units(digraph, self._units)
+        relabel_with_units(digraph, self._units, self._input_units)
         color_edges_by_frequency(digraph, self._freqs, self._freq_colors)
+        color_fault_edges(
+            digraph,
+            (
+                (ends[0], ends[1])
+                for fault, ends in self._faults
+                if fault.kind == "contract_conflict"
+            ),
+            self.spec.palette["fault"],
+        )
         clean_legend(digraph)
         draw_frequency_swatches(digraph, self._freqs, self._freq_colors)
         return digraph
@@ -622,6 +733,10 @@ def build_graph(
 
     Each node shows its declared unit, requested outputs are highlighted, and
     nodes and edges are coloured by declared temporal frequency.
+
+    A DAG with contract faults is drawn all the same, each fault
+    outlined as `GraphStyle` describes, so the drawing shows where a run would
+    fail.
 
     By default only what the `[outputs.*]` sections need is drawn; a config
     with no outputs draws the whole DAG. `upstream_of`, `downstream_of` and
@@ -659,6 +774,11 @@ def build_graph(
         The styled graph. Write it with `digraph.source` (DOT) or render it
         with `digraph.pipe(format=...)`.
 
+    Warns
+    -----
+    ContractFaultWarning
+        If the DAG has contract faults, naming each one.
+
     Attention
     ---------
     This requires the `viz` extra:
@@ -666,7 +786,9 @@ def build_graph(
     """
     parsed, _ = prepare_config(config)
 
-    dr = build_driver_from_config(parsed, allow_module_overrides=allow_overrides)
+    dr = build_driver_from_config(
+        parsed, allow_module_overrides=allow_overrides, check_contracts=False
+    )
     outputs = get_final_vars(parsed.output_specs)
     graph_style = GraphStyle.from_driver(
         dr,
@@ -728,6 +850,13 @@ def build_graph(
             "Install the visualisation extra with "
             '`pip install "ukceh-catena[viz] @ '
             'git+https://github.com/NERC-CEH/catena"`.'
+        )
+    if graph_style.faults:
+        warnings.warn(
+            "contract fault(s) in DAG, outlined in the graph:\n"
+            + "\n".join(f"  {fault}" for fault in graph_style.faults),
+            ContractFaultWarning,
+            stacklevel=2,
         )
     return graph_style.apply(digraph)
 

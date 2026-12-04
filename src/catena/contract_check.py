@@ -145,23 +145,49 @@ def dag_contract_conflicts(dr: driver.Driver) -> list[Fault]:
     CatenaValueError
         If a declaration is malformed.
     """
+    faults = [fault for fault, _ in _dag_contract_faults(dr)]
+    if malformed := [f for f in faults if f.kind == "contract_malformed"]:
+        raise CatenaValueError(str(malformed[0]))
+    return faults
+
+
+def _dag_contract_faults(dr: driver.Driver) -> list[tuple[Fault, tuple[str, ...]]]:
+    """Return each contract fault across the built DAG, with the nodes at fault.
+
+    A `contract_conflict` names the two nodes whose declarations conflict, and a
+    `contract_malformed` the node whose declaration is malformed. A producer is
+    named by the variable it produces, a consumer by its own node name. A
+    malformed declaration is left out of the conflict check. Returns an empty
+    list when `xarray-annotated` is switched off.
+    """
     if not resolve_enabled():
         return []
     produced, consumed = _collect_declarations(dr)
-    faults: list[Fault] = []
+    node_names = {_label(node): node.name for node in dr.graph.get_nodes()}
+    conflicts: list[tuple[Fault, tuple[str, ...]]] = []
     for name, consumers in consumed.items():
-        candidates: list[tuple[Declared, str]] = []
+        # (declaration, description, node declaring it)
+        candidates: list[tuple[Declared, str, str]] = []
         if name in produced:
             decl, who = produced[name]
-            candidates.append((decl, f"output of {who}"))
-        candidates.extend((decl, f"input of {who}") for decl, who in consumers)
-        for decl, source in candidates:
+            candidates.append((decl, f"output of {who}", name))
+        candidates.extend(
+            (decl, f"input of {who}", node_names[who]) for decl, who in consumers
+        )
+        valid: list[tuple[Declared, str, str]] = []
+        for decl, source, node in candidates:
             try:
                 assert_valid_declaration(decl, f"{name!r}, {source}")
             except ValueError as exc:
-                raise CatenaValueError(
-                    f"malformed contract declaration: {exc}"
-                ) from exc
+                fault = Fault(
+                    "contract_malformed",
+                    f"malformed contract declaration: {exc}",
+                    node=name,
+                    source=source,
+                )
+                conflicts.append((fault, (node,)))
+            else:
+                valid.append((decl, source, node))
         # All pairs, not star-wise against candidates[0]: three of the four facets are
         # *non-transitive*, because a loose declaration is compatible with everything.
         # Dims("x","y") is compatible with both Dims("x","y", ordered=True) and
@@ -170,23 +196,22 @@ def dag_contract_conflicts(dr: driver.Driver) -> list[Fault]:
         # have the same shape; units alone is transitive, being an equivalence
         # relation.) Candidates are producer-first, so combinations() still leads with
         # "output of ...".
-        for (a_decl, a_src), (b_decl, b_src) in combinations(candidates, 2):
+        for (a_decl, a_src, a_node), (b_decl, b_src, b_node) in combinations(valid, 2):
             for conflict in declaration_conflicts(a_decl, b_decl):
                 record = conflict.to_dict()
-                faults.append(
-                    Fault(
-                        "contract_conflict",
-                        f"{name!r}: {a_src} and {b_src} conflict on {conflict}",
-                        node=name,
-                        source=a_src,
-                        target=b_src,
-                        facet=conflict.facet,
-                        reason=conflict.kind,
-                        expected=record["b"],
-                        found=record["a"],
-                    )
+                fault = Fault(
+                    "contract_conflict",
+                    f"{name!r}: {a_src} and {b_src} conflict on {conflict}",
+                    node=name,
+                    source=a_src,
+                    target=b_src,
+                    facet=conflict.facet,
+                    reason=conflict.kind,
+                    expected=record["b"],
+                    found=record["a"],
                 )
-    return faults
+                conflicts.append((fault, (a_node, b_node)))
+    return conflicts
 
 
 def check_dag_contracts(dr: driver.Driver) -> None:

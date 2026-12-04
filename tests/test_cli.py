@@ -7,6 +7,7 @@ left here is the part only the command can get wrong.
 
 import shutil
 import sys
+import warnings
 from types import SimpleNamespace
 
 import pytest
@@ -22,6 +23,7 @@ from catena.errors import (
     CatenaPermissionError,
     CatenaValueError,
 )
+from catena.graph import ContractFaultWarning
 from catena.input_checks import InputCheckError
 
 runner = CliRunner()
@@ -197,6 +199,20 @@ class TestGraphCommand:
         result = runner.invoke(app, [*args, "--all-nodes"])
         assert result.exit_code == 0, result.output
         assert "unused" in out.with_suffix(".dot").read_text()
+
+    def test_contract_conflicts_are_drawn_and_reported(self, tmp_path, monkeypatch):
+        def fake_build_graph(config, **kwargs):
+            warnings.warn("'x': conflict", ContractFaultWarning, stacklevel=2)
+            return SimpleNamespace(source="digraph {}")
+
+        monkeypatch.setattr("catena.cli.graph.build_graph", fake_build_graph)
+        config = tmp_path / "config.toml"
+        config.write_text("")
+        out = tmp_path / "pipeline"
+        result = runner.invoke(app, ["graph", str(config), "--output", str(out)])
+        assert result.exit_code == 0, result.output
+        assert out.with_suffix(".dot").exists()
+        assert "Warning: 'x': conflict" in result.stderr
 
     def test_view_options_reach_build_graph(self, tmp_path, monkeypatch):
         calls = []

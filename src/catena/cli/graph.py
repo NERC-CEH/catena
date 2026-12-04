@@ -5,12 +5,13 @@ is built and styled in `catena.graph`; picking formats and destinations is what
 belongs to the command.
 """
 
+import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from ..graph import build_graph
+from ..graph import ContractFaultWarning, build_graph
 
 if TYPE_CHECKING:
     # graphviz ships in the optional `viz` extra, and this module is imported to
@@ -104,23 +105,33 @@ def graph(
     `--downstream-of` and `--between` draw part of the DAG instead. Each node shows its
     declared unit; requested outputs are highlighted and edges are coloured by
     temporal frequency.  Pass `--style` to override the default styling (see
-    `catena.graph_style`).
+    `catena.graph_style`). A DAG with contract faults is still drawn, with
+    each fault outlined, and the faults are printed as a warning.
 
     Attention
     ---------
     This requires graphviz to be installed.
     """
-    digraph = build_graph(
-        config_file,
-        style=style,
-        allow_overrides=allow_overrides,
-        outputs_only=not all_nodes,
-        upstream_of=upstream_of or (),
-        downstream_of=downstream_of or (),
-        between=between,
-        hide_inputs=hide_inputs,
-        deduplicate_inputs=deduplicate_inputs,
-    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ContractFaultWarning)
+        digraph = build_graph(
+            config_file,
+            style=style,
+            allow_overrides=allow_overrides,
+            outputs_only=not all_nodes,
+            upstream_of=upstream_of or (),
+            downstream_of=downstream_of or (),
+            between=between,
+            hide_inputs=hide_inputs,
+            deduplicate_inputs=deduplicate_inputs,
+        )
+    for warning in caught:
+        if issubclass(warning.category, ContractFaultWarning):
+            typer.secho(f"Warning: {warning.message}", fg=typer.colors.YELLOW, err=True)
+        else:
+            warnings.warn_explicit(
+                warning.message, warning.category, warning.filename, warning.lineno
+            )
 
     output_path = Path(output).with_suffix(".dot")
     output_path.write_text(digraph.source)

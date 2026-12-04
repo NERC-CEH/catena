@@ -10,20 +10,23 @@ library, where the behaviour lives.
 
 import re
 import shutil
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 import xarray as xr
+import xarray_annotated as xra
 from dotdoc import graph_html
 from dotdoc.hamilton import compose_styles
 
 from catena import build_graph
-from catena.build import build_driver
+from catena.build import build_driver, build_driver_from_config
 from catena.config import load_config
 from catena.errors import CatenaValueError
 from catena.graph import (
+    ContractFaultWarning,
     GraphStyle,
     _import_function,
     _node_maps,
@@ -990,3 +993,157 @@ class TestStrayGraphvizSection:
         )
         with pytest.raises(ValueError, match="_import_path"):
             load_config(cfg)
+
+
+_CONFLICT_MODULE = """\
+from typing import Annotated
+
+import xarray as xr
+from xarray_annotated import Unit
+
+
+def kelvin(temperature: Annotated[xr.DataArray, Unit("K")]) -> Annotated[
+    xr.DataArray, Unit("K")
+]:
+    return temperature
+
+
+def celsius(kelvin: Annotated[xr.DataArray, Unit("degC")]) -> Annotated[
+    xr.DataArray, Unit("degC")
+]:
+    return kelvin
+
+
+def rainfall(rain: Annotated[xr.DataArray, Unit("mm")]) -> Annotated[
+    xr.DataArray, Unit("mm")
+]:
+    return rain
+
+
+def rainfall_m(rain: Annotated[xr.DataArray, Unit("m")]) -> Annotated[
+    xr.DataArray, Unit("m")
+]:
+    return rain
+
+
+def fine(celsius: Annotated[xr.DataArray, Unit("degC")]) -> Annotated[
+    xr.DataArray, Unit("degC")
+]:
+    return celsius
+
+
+def malformed(fine: Annotated[xr.DataArray, Unit("not_a_unit")]) -> xr.DataArray:
+    return fine
+"""
+
+
+@pytest.fixture(scope="module")
+def conflict_config(tmp_path_factory) -> Path:
+    tmp_path = tmp_path_factory.mktemp("conflict")
+    (tmp_path / "conflict.py").write_text(_CONFLICT_MODULE)
+    config = tmp_path / "config.toml"
+    config.write_text('[conflict]\n_import_path = "conflict.py"\n')
+    return config
+
+
+@pytest.fixture(scope="module")
+def conflict_source(conflict_config) -> str:
+    with xra.enabled(True), pytest.warns(ContractFaultWarning):
+        return build_graph(conflict_config).source
+
+
+def _edge_line(source: str, src: str, dst: str) -> str:
+    return next(
+        line
+        for line in source.splitlines()
+        if line.strip().startswith(f"{src} -> {dst}")
+    )
+
+
+@requires_dot
+class TestContractConflicts:
+    """A DAG with contract faults is drawn, each fault outlined."""
+
+    conflict = DEFAULT_PALETTE["fault"]
+
+    @pytest.fixture(autouse=True)
+    def _contracts_on(self):
+        # conftest switches xarray-annotated off for the session.
+        with xra.enabled(True):
+            yield
+
+    def test_build_driver_refuses_the_dag(self, conflict_config):
+        with pytest.raises(CatenaValueError, match="malformed contract declaration"):
+            build_driver_from_config(load_config(conflict_config))
+
+    def test_warning_names_each_conflict(self, conflict_config):
+        with pytest.warns(ContractFaultWarning) as caught:
+            build_graph(conflict_config)
+        (message,) = [str(w.message) for w in caught]
+        assert "'kelvin'" in message
+        assert "'rain'" in message
+        assert "malformed contract declaration" in message
+
+    @pytest.mark.parametrize(
+        "node", ["kelvin", "celsius", "rainfall", "rainfall_m", "malformed"]
+    )
+    def test_ends_are_outlined(self, conflict_source, node):
+        assert f'color="{self.conflict}"' in _node_line(conflict_source, node)
+
+    def test_uninvolved_node_is_not_outlined(self, conflict_source):
+        assert self.conflict not in _node_line(conflict_source, "fine")
+
+    def test_edge_between_ends_is_coloured_last(self, conflict_source):
+        line = _edge_line(conflict_source, "kelvin", "celsius")
+        assert line.rstrip().endswith(f'color="{self.conflict}" penwidth=3]')
+
+    @pytest.mark.parametrize(
+        ("src", "dst"), [("celsius", "fine"), ("fine", "malformed")]
+    )
+    def test_other_edges_are_not_coloured(self, conflict_source, src, dst):
+        assert self.conflict not in _edge_line(conflict_source, src, dst)
+
+    def test_tooltip_names_the_malformed_declaration(self, conflict_source):
+        line = _node_line(conflict_source, "malformed")
+        assert "malformed contract declaration" in line
+
+    def test_tooltip_names_the_conflict(self, conflict_source):
+        line = _node_line(conflict_source, "celsius")
+        assert "'kelvin': output of kelvin and input of celsius" in line
+
+    @pytest.mark.parametrize(
+        ("node", "unit"), [("rainfall", "mm"), ("rainfall_m", "m")]
+    )
+    def test_input_table_shows_its_consumers_unit(self, conflict_source, node, unit):
+        table = _node_line(conflict_source, f"_{node}_inputs")
+        assert f"<td>rain</td><td>{unit}</td>" in table
+
+    def test_legend_has_a_conflict_entry(self, conflict_source):
+        assert '"contract fault" [' in _legend(conflict_source)
+
+    def test_graph_style_lists_the_faults(self, conflict_config):
+        dr = build_driver_from_config(
+            load_config(conflict_config), check_contracts=False
+        )
+        faults = {(f.kind, f.node) for f in GraphStyle.from_driver(dr).faults}
+        assert faults == {
+            ("contract_conflict", "kelvin"),
+            ("contract_conflict", "rain"),
+            ("contract_malformed", "fine"),
+        }
+
+    def test_palette_colour_can_be_overridden(self, conflict_config, tmp_path):
+        f = tmp_path / "style.toml"
+        f.write_text('[palette]\nfault = "#123456"\n')
+        with pytest.warns(ContractFaultWarning):
+            source = build_graph(conflict_config, style=f).source
+        assert 'color="#123456"' in _node_line(source, "celsius")
+
+    def test_no_warning_without_conflicts(self, views_driver, tmp_path):
+        (tmp_path / "views.py").write_text(_VIEWS_MODULE)
+        config = tmp_path / "config.toml"
+        config.write_text('[views]\n_import_path = "views.py"\n')
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", ContractFaultWarning)
+            source = build_graph(config).source
+        assert DEFAULT_PALETTE["fault"] not in source

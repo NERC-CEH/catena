@@ -15,7 +15,7 @@ tooltips = true                              # docstring summary and contract
 show_legend = true
 
 [palette]                                    # pin a colour to a frequency
-"7D" = "#ff7f00"                             # ... or override `output`
+"7D" = "#ff7f00"                             # ... or override `output` or `fault`
 
 [graph_attr]                                 # graphviz graph attributes
 rankdir = "TB"
@@ -50,6 +50,7 @@ FREQ_COLOR_CYCLE: tuple[str, ...] = (
 
 DEFAULT_PALETTE: dict[str, str] = {
     "output": "#e7298a",  # border highlight on requested output nodes
+    "fault": "#d62728",  # nodes and edges with a contract fault
 }
 """Colours for the fixed, non-frequency categories. A `[palette]` entry may also name
 a *frequency* (`"7D"`) to pin it against `FREQ_COLOR_CYCLE`.
