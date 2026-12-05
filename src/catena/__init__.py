@@ -1,66 +1,32 @@
-"""catena: an opinionated foundation for configurable data pipelines.
+"""A unit-safe, scalable foundation for building configurable xarray data pipelines and forward models.
 
-Integrates Apache Hamilton (DAG execution), xarray (+ dask) and xarray-annotated
-(units / dims / coords / dtype / frequency contracts), driven by a TOML spec.
+This module is a placeholder. Replace it with your own — the point of the
+placeholder is to give the project a real public API, so that the linter, the
+type checker, the test suite and the API reference all have something to act on
+from the first commit.
 """
 
-from xarray_annotated.units import use_cf_units
+__all__ = ["greet"]
 
-from ._version import __version__
-from .build import build_driver, build_driver_from_config
-from .config import load_config
-from .graph import build_graph
-from .io import (
-    get_final_vars,
-    get_outputs,
-    load_inputs,
-    save_outputs,
-)
-from .pipeline import (
-    DryRunError,
-    DryRunReport,
-    RunReport,
-    Stage,
-    WrittenOutput,
-    dry_run,
-    run,
-)
-from .specs import (
-    BlockingSpec,
-    CacheSpec,
-    CheckSpec,
-    IOSpec,
-    NodeSpec,
-    ParsedConfig,
-    ResampleSpec,
-    SubsetSpec,
-)
 
-use_cf_units()
+def greet(name: str = "world") -> str:
+    """Build a friendly greeting.
 
-__all__ = [
-    "BlockingSpec",
-    "CacheSpec",
-    "CheckSpec",
-    "DryRunError",
-    "DryRunReport",
-    "IOSpec",
-    "NodeSpec",
-    "ParsedConfig",
-    "ResampleSpec",
-    "RunReport",
-    "Stage",
-    "SubsetSpec",
-    "WrittenOutput",
-    "__version__",
-    "build_driver",
-    "build_driver_from_config",
-    "build_graph",
-    "dry_run",
-    "get_final_vars",
-    "get_outputs",
-    "load_config",
-    "load_inputs",
-    "run",
-    "save_outputs",
-]
+    Parameters
+    ----------
+    name
+        Who to greet.
+
+    Returns
+    -------
+    str
+        The greeting.
+
+    Examples
+    --------
+    >>> greet()
+    'Hello, world!'
+    >>> greet("catena")
+    'Hello, catena!'
+    """
+    return f"Hello, {name}!"

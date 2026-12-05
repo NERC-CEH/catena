@@ -1,65 +1,56 @@
-# Catena
+# ukceh-catena
 
-An opinionated integration of [Apache Hamilton](https://github.com/DAGWorks-Inc/hamilton) and [xarray](https://xarray.dev) for building configurable environmental data pipelines.
-
-Working with Catena falls into four stages:
-
-1. **Write the science code.** Ordinary Python functions that take and return `xarray.DataArray`s, with optional [annotations](https://docs.python.org/3/library/typing.html#typing.Annotated) declaring what each one requires and produces: units, dimensions, coordinates, dtype, temporal frequency.
-2. **Write the config.** A TOML file names the input files, the nodes and the outputs. Assembling or adapting a pipeline from here needs no Python.
-3. **Validate.** Catena assembles the whole graph before computing anything and checks every declared edge against the claim at the other end, via [xarray-annotated](https://github.com/jmarshrossney/xarray-annotated) and [pint](https://pint.readthedocs.io/en/stable/). A unit mismatch fails at the terminal in a second rather than forty minutes into a run.
-4. **Run.** In memory, out-of-core with dask, memory-bounded in blocks, or sharded across processes. The choice lives in the config, and none of it changes the science code.
-
-> [!WARNING]
-> **Alpha status.** `catena` is an early-stage project under active development. Things will change without warning.
-
-Full user documentation at [nerc-ceh.github.io/catena](https://nerc-ceh.github.io/catena).
+A unit-safe, scalable foundation for building configurable xarray data pipelines and forward models.
 
 ## Installation
 
-Catena is not yet on PyPI so you need to install from GitHub.
-It installs as `ukceh-catena` and imports as `catena`.
-Installation via `uv` is recommended.
+With [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv add "ukceh-catena[all] @ git+https://github.com/NERC-CEH/catena"
+uv add git+https://github.com/NERC-CEH/catena --tag vX.Y.Z
 ```
 
-Append a tag such as `@v0.4.0` to the URL to install a specific release rather than the latest `main`.
-
-`pip` is also fine.
+or with pip:
 
 ```sh
-pip install "ukceh-catena[all] @ git+https://github.com/NERC-CEH/catena"
+pip install git+https://github.com/NERC-CEH/catena@vX.Y.Z
 ```
 
-See the [installation guide](https://nerc-ceh.github.io/catena/guides/install.html) for more info.
+Replace `vX.Y.Z` with a [release](https://github.com/NERC-CEH/catena/releases) tag.
 
 ## Usage
 
-### From the command line
-
-```sh
-catena graph config.toml --pdf    # graphviz digraph as a pdf
-catena run config.toml --dry-run  # validate contracts and wiring
-catena run config.toml            # execute
-```
-
-### From a Python session
-
 ```python
-import catena
+from catena import greet
 
-digraph = catena.build_graph("config.toml")  # styled graphviz.Digraph
-report = catena.dry_run("config.toml")  # validate contracts and wiring
-datasets = catena.run("config.toml")  # execute and return outputs
+greet("world")
+```
+See the [documentation](https://nerc-ceh.github.io/catena)
+for more.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `uv sync`, then `uv run just`.
+
+```
+uv run just                  # lint, typecheck, test, check-notebooks, docs
+uv run just lint             # ruff format, marimo check --fix, ruff check --fix, marimo --strict
+uv run just lint-check       # non-mutating variant, used by CI
+uv run just check-canonical  # assert the notebooks are in marimo's canonical form
+uv run just check-notebooks  # run the notebooks against the working tree (or give paths)
+uv run just new-notebook <path>  # create a notebook, with metadata and ruff exemptions
+uv run just edit <path>      # open a notebook in marimo
+uv run just typecheck        # pyright
+uv run just test             # pytest
+uv run just test-cov         # pytest with coverage, fails under 90%
+uv run just doctest          # run the doctest examples in src/
+uv run just docs-notebooks   # export the notebooks to docs/notebooks/ (or give paths)
+uv run just docs             # zensical build, without re-exporting the notebooks
+uv run just docs-serve       # the same, with a live-reloading local server
+uv run just bump             # re-pin uv and the pre-commit hooks to the installed uv
 ```
 
-## Contributing
+---
 
-Contributions welcome but be mindful that this is a very early-stage project, so novel feature ideas might end up further down the priority list than you might hope.
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md).
-
-## Acknowledgements
-
-This work was funded by NC-International.
+Generated from a [Copier](https://copier.readthedocs.io/) template, recorded in
+`.copier-answers.yml`. Pull later template changes with `copier update`.

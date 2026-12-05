@@ -1,0 +1,20 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+# Commit this file: `copier update` reads it to replay your answers.
+_commit: v0.5.0
+_src_path: gh:jmarshrossney/python-package-template
+author_email: 17361029+jmarshrossney@users.noreply.github.com
+author_name: jmarshrossney
+copyright_holder: UK Centre for Ecology & Hydrology
+docstring_style: numpy
+github_owner: NERC-CEH
+kind: software
+package_name: catena
+project_description: A unit-safe, scalable foundation for building configurable xarray
+    data pipelines and forward models.
+project_name: ukceh-catena
+release: github
+repo_name: catena
+with_docs: true
+with_license: true
+with_marimo: true
+with_maths: true
