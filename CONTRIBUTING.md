@@ -1,87 +1,108 @@
-# Contributing
+# Contributing to catena
 
-Contributions are welcome.
-Please open a Pull Request against the `main` branch.
+This guide covers setting up a development checkout and the conventions we follow.
 
-## Getting started
+## Prerequisites
 
-This project uses [`uv`](https://docs.astral.sh/uv/). 
-Install the project and its development dependencies with
+- Python 3.12
+- [uv](https://docs.astral.sh/uv/)
 
-```sh
+## Set up for development
+
+```bash
+git clone https://github.com/NERC-CEH/catena.git
+cd catena
 uv sync
 ```
 
-A [`justfile`](justfile) provides the common tasks.
-Run the checks and build the docs, without re-exporting the notebooks, with
+either `source .venv/bin/activate` or prefix all commands with `uv run`.
+(Or use `direnv`!)
 
-```sh
-uv run just
-```
 
-or individually:
+## Pre-commit hooks
 
-| Command | What it does |
-|---|---|
-| `just lint` | `ruff format`, `marimo check --fix`, `ruff check --fix`, `marimo check --strict` |
-| `just lint-check` | Non-mutating variant, used by CI |
-| `just check-canonical` | Asserts the notebooks are in marimo's canonical form |
-| `just check-notebooks [path...]` | Runs the notebooks against the working tree — the only step that executes cells |
-| `just new-notebook <path>` | Creates a notebook with its script metadata and ruff exemptions |
-| `just edit <path>` | Opens a notebook in marimo, against the working tree |
-| `just typecheck` | `pyright` |
-| `just test` | `pytest` |
-| `just test-cov` | `pytest` with coverage, failing under 90% |
-| `just doctest` | Run the doctest examples in `src/` |
-| `just docs-notebooks [path...]` | Export the given notebooks (default all) to `docs/notebooks/` with their outputs |
-| `just docs` | `zensical build`, using the notebooks as last exported |
-| `just docs-serve` | The same, with a live-reloading local server |
-| `just bump` | Pin the uv hook and `uv_build` to the installed uv, update the ruff and pyright hooks, relock |
-
-The recipes call tools installed in the project's virtual environment, so prefix each command with `uv run`, e.g. `uv run just test`, unless that environment is activated (for example by direnv).
-
-Consider installing [`pre-commit`](https://pre-commit.com/) so that the hooks in [`.pre-commit-config.yaml`](.pre-commit-config.yaml) run before each commit:
-
-```sh
-uv tool install pre-commit
+```bash
 pre-commit install
 ```
 
-## Notebooks
+Pre-commit runs `uv-lock`, `pyright`, and `ruff` on every commit.
+If a hook fails, the commit is aborted; fix the issues and try again. 
 
-A [marimo](https://marimo.io/) notebook is any `.py` file outside `src/`, `tests/` and `docs/` that defines `app = marimo.App(`, so it can live in any directory (`notebooks/` by default), with helper modules and data beside it.
-Create one with `just new-notebook <path>`, or start it by hand, below its script metadata, with `# ruff: noqa: B018, E501, F841, RUF001, RUF003, RUF100`; `pyproject.toml` explains why.
-Each lists its own dependencies, this package included, in its inline script metadata.
-Edit one with `just edit notebooks/<path>.py`, which installs this package from your working tree rather than the published copy the metadata names.
+To run the hooks manually:
+
+```bash
+pre-commit run --all-files
+```
+
+## Common tasks
+
+You can use [`just`](https://github.com/casey/just) (installed by `uv sync`) for common tasks, e.g.
+
+```bash
+just lint             # ruff format + check, marimo check (modifies files)
+just typecheck        # pyright static type check
+just test             # pytest
+just check-notebooks  # run the recipe notebooks against the working tree
+just docs-notebooks   # export the recipe notebooks into docs/notebooks/
+just docs             # build the docs with zensical
+```
+
+The justfile comes from the [python-package-template](https://github.com/jmarshrossney/python-package-template) and is updated with `copier update`.
+Recipes specific to catena go in `catena.just`, which it imports.
+
+Run `just -l` to list all available commands.
+
 
 ## Documentation
 
-The documentation is built with [Zensical](https://zensical.org/) from the Markdown in `docs/`, plus an API reference generated from docstrings by [mkdocstrings](https://mkdocstrings.github.io/).
+The docs are built with [zensical](https://zensical.org/).
 
-`docs/notebooks/` is **generated**: each notebook `<path>.py` is exported to `docs/notebooks/<path>.md`, less any leading `notebooks/`, with cell outputs rendered, by `just docs-notebooks`.
-`just docs` and `just docs-serve` do not re-export, so after editing a notebook run, for example, `just docs-notebooks notebooks/example.py`.
-Edit the notebook, not the Markdown.
+`just docs-notebooks` runs each recipe's marimo notebook through `marimo-md-export`, writing `recipes/<name>/demo.py` to `docs/notebooks/recipes/<name>/demo.md`.
+That executes the pipelines, so it takes a while.
+`just docs` builds the site from the notebooks as last exported, without re-running them.
 
-Preview the site locally with `just docs-serve`.
+The docs are structured under six tabs:
 
-## Releasing
+| Tab | Holds |
+| --- | --- |
+| Home | the pitch and one worked example |
+| Concepts | how catena works and why: the pipeline model, contracts, execution |
+| Guides | how to do things: write nodes, write configs, validate, run and scale |
+| Recipes | complete worked pipelines |
+| Extending | building a package on catena |
+| Reference | config schema, data formats, Python API, CLI, module docstrings |
 
-Every PR merges to `main`; a release is a tag on it, made by the maintainer only.
-Nothing is published to PyPI; users install a tag from GitHub.
+Each fact has one home, and other pages link to it rather than restating it.
 
-1. `uv version --bump rc` (`0.2.0.dev1` → `0.2.0rc1`, `0.2.0rc1` → `0.2.0rc2`), or `--bump stable` for a full release, then `just pin-notebooks` to move every notebook's tag to that version, and commit it to `main`.
-2. `just release`, which refuses a dev version, a dirty tree, an unpinned notebook, or a `main` that differs from `origin/main`.
-3. After a full release, `uv version --bump minor --bump dev` and commit, so a git install of `main` does not report the released version.
-   After a pre-release, `main` keeps reporting the rc version until the next bump; that is accepted.
 
-A pre-release lets downstream projects test unreleased work by pinning its tag (`@v0.2.0rc1`), while everyone else keeps the last stable release.
+House style is **one sentence per line in Markdown files.**
+It keeps diffs readable; rendering is unaffected.
 
-The docs site deploys only on a stable release, so it documents the latest one.
-To rebuild a release's docs: `gh workflow run docs.yml -f ref=v0.2.0`.
-Running it without `ref` deploys `main`, so the site then documents unreleased work; to publish a docs fix properly, release a patch.
+### Adding a recipe
 
-## Style
+A recipe is a complete worked pipeline in `recipes/<name>/`, containing:
 
-- Ruff enforces formatting and lint; see `[tool.ruff]` in `pyproject.toml`.
-- Public functions and classes in `src/` need docstrings, in [NumPy style](https://numpydoc.readthedocs.io/en/latest/format.html).
-- Type annotations are expected; `pyright` runs over `src/` and `tests/`.
+- `nodes.py` — the node functions
+- `config.toml` — the pipeline
+- `make_data.py` — a deterministic generator for synthetic inputs, exposing `write_inputs(data_dir)`
+- `demo.py` — a marimo notebook that runs it, with a PEP 723 header so `marimo edit --sandbox` installs its dependencies, and the `# ruff: noqa:` line below it that `just new-notebook` writes
+- an entry for `notebooks/recipes/<name>/demo.md` in the `Recipes` section of the `zensical.toml` nav
+
+Add it to `tests/test_recipes.py` as well.
+
+## Pull requests
+
+- Keep changes focused — one feature or fix per PR.
+- Add tests for new functionality (coverage gate is 90% --- run `just test-cov`).
+- Update documentation as needed.
+- Run `just lint typecheck test` or the pre-commit hooks before submitting.
+
+## Design principles
+
+Please consider the following design principles:
+
+- **Expose Hamilton and xarray rather than wrapping them.** Strongly prefer a thin passthrough to a new abstraction.
+- **The core should remain domain-agnostic.** Don't build in assumptions about data structure or attributes (e.g. requiring a time axis).
+- **The CLI should stay a thin wrapper.** Don't build functionality _into_ the CLI.
+- **Contract checks should run at build time.** A feature that only works by deferring validation to runtime needs a different design.
+- **Minimise dependency bloat.** Self-explanatory.

@@ -1,31 +1,37 @@
 # AGENTS.md
 
-`ukceh-catena` — A unit-safe, scalable foundation for building configurable xarray data pipelines and forward models.
+catena is an opinionated integration of Apache Hamilton (DAG execution), xarray (+ dask), and `xarray-annotated` (contract validation: units, dims/coords/dtype, frequency), driven by a TOML spec that can describe a whole DAG — including dynamically generated nodes — in plain text. Its value is the *integration*: favour exposing Hamilton and xarray machinery over building opaque wrappers. It is alpha software with no external users, so **backwards compatibility is not a constraint** — make breaking changes (config schema, public APIs, behaviour) freely rather than adding compatibility shims. `CONTRIBUTING.md` holds the design principles, the checklist for adding a recipe, and the docs structure.
 
-Run every check with `uv run just`; `uv run just --list` shows the other recipes.
-[CONTRIBUTING.md](CONTRIBUTING.md) explains the setup and the recipes, and how to release.
-Project-specific recipes go in `catena.just`, which the justfile imports and the template never writes.
-Other tools add their own workflow file under `.github/workflows/` rather than jobs in `ci.yml`.
-A step the template's jobs need first, such as installing a system dependency, goes in a composite action at `.github/actions/setup/action.yml`, which every job, the docs build included, runs after checkout if it exists.
-Releases are made by the maintainer only.
+- **Names**: the distribution is `ukceh-catena` (the PyPI name is likely but unconfirmed, and nothing is published yet); the import package and CLI command are `catena`. Use the distribution name only for install specifiers, extras and `importlib.metadata` lookups.
+- **Commands**: the justfile calls tools bare, so run `uv run just <task>` unless `.venv` is active. `just lint` (ruff format + check --fix, marimo check; modifies files), `just lint-check` (read-only), `just test`, `just test-cov` (fails under 90% coverage), `just typecheck` (pyright), `just check-notebooks`, `just docs-notebooks`, `just docs`. Pre-commit hooks run `uv-lock`, `pyright`, `ruff` and `desphinx` — not the test suite.
+- **The build, lint and CI configuration comes from [python-package-template](https://github.com/jmarshrossney/python-package-template)**, recorded in `.copier-answers.yml`. `copier update` rewrites `pyproject.toml`, `justfile`, `.pre-commit-config.yaml` and the workflows, so a catena-specific recipe goes in `catena.just`, and a CI step the template's jobs need first (graphviz) goes in `.github/actions/setup/action.yml`. `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `.gitignore` and `zensical.toml` are catena's own.
+- **CI tests Python 3.12–3.14**, so write for 3.12. `just docs-notebooks` executes every recipe notebook, so it is slow, and CI runs it on every PR. A recipe notebook is any `.py` defining `app = marimo.App(`; it starts with a `# ruff: noqa:` line, and the helper modules beside it are linted in full. Graph tests skip when graphviz's `dot` binary is missing, so a local pass can hide a graph failure.
+  Likewise CLI output: typer forces a colour terminal when `GITHUB_ACTIONS`, `FORCE_COLOR` or `PY_COLORS` is set, so `CliRunner` output carries ANSI codes on CI only. `tests/conftest.py` sets `_TYPER_FORCE_DISABLE_TERMINAL` to prevent this; keep it, and run CLI tests under `GITHUB_ACTIONS=true` before pushing.
+- **`[tool.uv] exclude-newer = "1 week"`**: a dependency release less than a week old will not resolve. `marimo-md-export` and `xarray-annotated` are exempt.
+- **`xarray-annotated` is developed alongside catena by the same maintainer.** When the contract machinery falls short, the fix may belong upstream; raise it rather than working around it here.
+- **The flagship feature is the whole-DAG, before-compute contract check** (`contract_check.py`), which lifts `xarray-annotated`'s per-function contracts to a DAG-wide guarantee. Preserve and extend it; never bypass it. Its current limits are under "What contracts cannot catch" in `docs/concepts/contracts.md`. Generated nodes declare their outputs only and nothing is propagated across them (`docs/adr/0001-generated-nodes-declare-outputs-only.md`); read that before proposing propagation or input-side declarations.
+- **A subpackage exists only when its contents are behind an install extra.** `catena/cli/` needs the `cli` extra; everything else is a top-level module in `catena/`. Only the modules in `HAMILTON_IMPORTERS` (`tests/test_layout.py`) may import `hamilton`. A new module needs a page in `docs/reference/modules/`, an entry in the `zensical.toml` nav, and a row in the map in `docs/reference/python-api.md`; `tests/test_docs.py` checks all three.
+- **The library is the product; the CLI is an optional wrapper.** `run`/`dry_run` live in `pipeline.py`, `build_graph` in `graph.py`, and `catena/cli/` only turns options into calls on them and renders the result. No module outside `catena.cli` may import typer (there is a test). Anything a command can do must be doable from Python — add behaviour to the library module and call it from the command, never the other way round.
+- **Module docstrings are user-facing**: they render into the published API reference. A docstring says what the module does and how to use it. Keep out design rationale, justifications for where code lives, claims about a module's own importance, explanations of what is absent, and "X, not Y" contrasts. A constraint a maintainer could break by not knowing it goes in a plain comment at the code it constrains; the decision behind it goes in the commit message, or in an ADR when it is too large for one.
+- **Architecture decision records live in `docs/adr/`**, numbered `NNNN-short-title.md`, one per decision too large for a commit message: context, decision, consequences, alternatives considered. They are for maintainers, so `zensical.toml` excludes them from the docs site (`tests/test_docs.py` checks). Supersede an accepted ADR with a new one rather than rewriting it.
+- **`specs.py` may import only `errors.py`, and `errors.py` imports nothing** (`tests/test_layout.py` enforces both). Dependencies point into `specs`, never out: put shared data there (e.g. `RESERVED_NODE_NAMES`) and import it from the consumer.
+- **Errors catena raises on purpose come from `errors.py`** (`CatenaValueError`, `CatenaFileNotFoundError`, `CatenaFileExistsError`, `CatenaPermissionError`; each keeps the stdlib type a caller would catch). Use them for any condition a user can cause and fix; the CLI shows them without a traceback. A bare `ValueError` means a bug.
+- **Unknown TOML sections are a hard error**, not silently ignored. Any unrecognised section is treated as a user module and must carry `_import_path`.
+- **Section labels are inert.** `daily`/`weekly`/`static` (or anything else) only name nodes via a suffix — no frequency or semantics is inferred from them. Frequency comes from declared `Freq` contracts; `catena graph`'s frequency colours likewise derive from contracts, never from names.
+- **`time` is never assumed as an axis name**: `io.time_dims` / `io.sole_time_dim` are the single time-axis detector. Likewise no spatial axis name is assumed, and inputs are never reshaped: they reach nodes with the dimensions their files have, and reshaping for a model is the model's job. catena has no geospatial dependency: CRS-aware work such as computing latitude and longitude belongs in downstream nodes (`docs/guides/nodes/latitude-and-longitude.md`), and `input_checks.crs_equal` compares CRS metadata as stored text.
+- **Keyword-only args (after `*`) from all config sections share one flat Hamilton namespace.** A name collision between two sections is a parse-time error naming both sections — choose parameter names accordingly.
+- **`nodegen.py` generates Hamilton modules from `[[node]]` TOML entries via `exec()`** (a node expression is arbitrary user code). Node names and inputs are validated as identifiers, and against `specs.RESERVED_NODE_NAMES`, at parse time in `NodeSpec.from_config`; keep that validation intact if you touch this path.
+- **Tests** use session-scoped synthetic netCDF fixtures (`tests/conftest.py` ← `tests/synthetic_data.py`); the session pipeline (`tests/test_config.toml`) is deliberately model-free — a single `[[node]]` derived variable stands in for a model.
 
-## Notebooks
+## Releasing
 
-A marimo notebook is any `.py` file outside `src/`, `tests/` and `docs/` that defines `app = marimo.App(`; the recipes find them by that line, so notebooks can live in any directory, with helper modules and data beside them.
-`notebooks/` is only the default.
-Each notebook's inline script metadata is its only dependency list, and names this package as a reader would install it.
-Run notebooks through the recipes (`just check-notebooks`, `just edit <path>`), which install this package from the working tree in place of the copy the metadata names.
-`python <notebook>` ignores the metadata, and `uv run <notebook>` ignores the working tree.
-`docs/notebooks/` is generated by `just docs-notebooks`, which writes `<path>.py` to `docs/notebooks/<path>.md`, less any leading `notebooks/`: edit the notebook, not the Markdown.
-Every notebook starts, below its metadata, with `# ruff: noqa: B018, E501, F841, RUF001, RUF003, RUF100`, which stops ruff and marimo undoing each other's fixes; `pyproject.toml` explains each code.
-`just new-notebook <path>` writes both.
-Helper modules get no such exemption.
+Every PR merges to `main`; a release is a tag on it, made by the maintainer only.
+Nothing is published to PyPI: users install a tag from GitHub.
 
-## Gotchas
+1. `uv version --bump rc` (giving e.g. `0.5.0rc1`), or `--bump stable` for a full release, then `just pin-notebooks` to move each recipe notebook's tag to that version, and commit.
+2. For a stable version, `just stable-deps`, which refuses while any runtime dependency allows a pre-release (such as `xarray-annotated>=0.9.0rc2`): release that dependency first, then raise the lower bound.
+   `just release` does not run it.
+3. `just release`, which tags, pushes the tag and creates the GitHub release.
+4. After a full release, `uv version --bump minor --bump dev` and commit, so a git install of `main` does not report the released version.
 
-<!-- What someone working here needs to know and cannot read from the code. -->
-
-<!--
-Generated once from the template recorded in .copier-answers.yml.
-`copier update` never touches this file, so it is the project's to rewrite.
--->
+The docs site deploys only on a stable release, so it documents the latest release.

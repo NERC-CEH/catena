@@ -99,7 +99,7 @@ On every run, before compute, catena compares the inputs the DAG requires with t
 
 When the contract check rejects an edge, the message names the two nodes, the facet, and the conflicting declarations.
 
-The [flux recipe](../../recipes/flux-pipeline.md) keeps a `broken.toml` beside its working config: the same pipeline with one mistake in it.
+The [flux recipe](../../notebooks/recipes/flux_pipeline/demo.md) keeps a `broken.toml` beside its working config: the same pipeline with one mistake in it.
 
 ```toml
 --8<-- "recipes/flux_pipeline/broken.toml"

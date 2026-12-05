@@ -6,7 +6,7 @@ build-backend = "uv_build"
 
 [project]
 name = "ukceh-catena"
-version = "0.1.0.dev0"
+version = "0.5.0rc1"
 description = "A unit-safe, scalable foundation for building configurable xarray data pipelines and forward models."
 authors = [
     { name = "jmarshrossney", email = "17361029+jmarshrossney@users.noreply.github.com" }
@@ -15,7 +15,17 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "apache-hamilton>=1.90.0",
+    "cloudpickle>=3.1.2",
+    "dask>=2025.1.0",
+    "netcdf4>=1.7.4",
+    "numpy>=2.4.2",
+    "tomli-w>=1.2.0",
+    "xarray>=2026.2.0",
+    "xarray-annotated[cf]>=0.9.0rc2",
+    "zarr>=3.2.1",
+]
 keywords = []
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -23,8 +33,20 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
-  "Programming Language :: Python :: 3.15",
 ]
+
+[project.optional-dependencies]
+# The `catena` command-line interface. The Python API (catena.run, catena.dry_run,
+# catena.build_graph) needs none of this: typer is confined to `catena.cli`.
+cli = ["typer>=0.24.1"]
+viz = [
+    "apache-hamilton[visualization]>=1.90.0",
+    "dotdoc[hamilton]>=0.1.0",
+]
+all = ["ukceh-catena[cli,viz]"]
+
+[project.scripts]
+catena = "catena.cli:main"
 
 [project.urls]
 Homepage = "https://nerc-ceh.github.io/catena"
@@ -50,11 +72,18 @@ dev = [
     {include-group = "test"},
 ]
 docs = [
+    "ukceh-catena[cli,viz]",
+    "markdown-exec>=1.11.0",
+    "mkdocs-typer2[termynal]>=0.4.1",
     "mkdocstrings-python>=2.0.5",
-    "zensical>=0.0.52",
+    "zensical>=0.0.52,<0.0.74",
 ]
 test = [
+    "ukceh-catena[cli,viz]",
     "coverage>=7.15.2",
+    # For tests that write CRS-bearing files, and the latitude/longitude guide.
+    "pyproj>=3.7.2",
+    "rioxarray>=0.22.0",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
 ]
@@ -66,6 +95,13 @@ module-name = "catena"
 
 [tool.pytest]
 testpaths = ["tests"]
+filterwarnings = [
+    # netCDF4 1.7.4 sets .shape on numpy arrays, deprecated in numpy>=2.5.
+    # The upstream fix belongs in netCDF4's _netCDF4.pyx (use np.reshape
+    # with copy=False instead of assigning .shape). Suppress until resolved.
+    # https://github.com/Unidata/netcdf4-python
+    "ignore:Setting the shape on a NumPy array:DeprecationWarning:xarray",
+]
 
 [tool.pyright]
 venvPath = "."
@@ -98,6 +134,8 @@ select = [
 # notebooks and any hand-made scripts are exempt without being named here.
 "!src/**" = ["D"]
 "tests/**" = ["E501"]
+# Typer CLI modules use typer.Option() in function signatures as standard practice.
+"src/catena/cli/**" = ["B008"]
 # Marimo notebooks are not listed here: they can live anywhere, and a path
 # pattern would also exempt the helper modules beside them. Each notebook
 # instead starts, below its script metadata, with
@@ -125,3 +163,4 @@ convention = "numpy"
 # [dependency-groups] must be at or below the version that existed a week ago,
 # or resolution fails outright.
 exclude-newer = "1 week"
+exclude-newer-package = { dotdoc = false, marimo-md-export = false, xarray-annotated = false }

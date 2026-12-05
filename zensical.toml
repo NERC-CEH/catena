@@ -2,51 +2,110 @@
 
 use_directory_urls = false
 
-site_name = "ukceh-catena"
-site_description = "A unit-safe, scalable foundation for building configurable xarray data pipelines and forward models."
-site_author = "jmarshrossney"
-site_url = "https://nerc-ceh.github.io/catena"
+# Architecture decision records are for maintainers, not users; `_scripts/`
+# holds the helpers that executed code blocks import.
+exclude_docs = """
+adr/
+_scripts/
+"""
+
+site_name = "catena"
+site_description = "An opinionated Hamilton + xarray + xarray-annotated foundation for building configurable data pipelines."
+site_author = "Joe Marsh Rossney"
+site_url = "https://NERC-CEH.github.io/catena"
 
 repo_name = "NERC-CEH/catena"
 repo_url = "https://github.com/NERC-CEH/catena"
 
-copyright = """
-Copyright &copy; 2026 UK Centre for Ecology & Hydrology
-"""
-
-# Decisions are for maintainers, and GitHub renders them where they sit.
-exclude_docs = "adr/"
+copyright = "Copyright &copy; 2026 The authors"
 
 nav = [
   { "Home" = "index.md" },
-  { "Example" = "notebooks/example.md" },
-  { "API Reference" = "api.md" },
+  { "Concepts" = [
+      "concepts/overview.md",
+      "concepts/pipeline-model.md",
+      "concepts/contracts.md",
+      "concepts/execution.md",
+  ]},
+  { "Guides" = [
+      "guides/install.md",
+      { "Write nodes" = [
+          "guides/nodes/bring-your-own-module.md",
+          "guides/nodes/contracts.md",
+          "guides/nodes/resampling-and-units.md",
+          "guides/nodes/latitude-and-longitude.md",
+      ]},
+      { "Write configs" = [
+          "guides/configs/write-a-config.md",
+          "guides/configs/inline-nodes-and-fan-out.md",
+      ]},
+      { "Validate" = [
+          "guides/validate/visualise-the-graph.md",
+          "guides/validate/validate-before-running.md",
+          "guides/validate/test-your-pipeline.md",
+      ]},
+      { "Run & scale" = [
+          "guides/run/run-from-the-cli.md",
+          "guides/run/drive-from-python.md",
+          "guides/run/scale-up.md",
+      ]},
+      "guides/troubleshooting.md",
+  ]},
+  { "Recipes" = [
+      "recipes/index.md",
+      "notebooks/recipes/pipeline_101/demo.md",
+      "notebooks/recipes/flux_pipeline/demo.md",
+  ]},
+  { "Extending" = [
+      "extending/index.md",
+      "extending/register-modules.md",
+  ]},
+  { "Reference" = [
+      "reference/configuration.md",
+      "reference/data-formats.md",
+      "reference/cli.md",
+      "reference/python-api.md",
+      { "Modules" = [
+          "reference/modules/catena.errors.md",
+          "reference/modules/catena.config.md",
+          "reference/modules/catena.specs.md",
+          "reference/modules/catena.importing.md",
+          "reference/modules/catena.io.md",
+          "reference/modules/catena.formats.md",
+          "reference/modules/catena.build.md",
+          "reference/modules/catena.nodegen.md",
+          "reference/modules/catena.transforms.md",
+          "reference/modules/catena.caching.md",
+          "reference/modules/catena.blocking.md",
+          "reference/modules/catena.contract_check.md",
+          "reference/modules/catena.wiring_check.md",
+          "reference/modules/catena.input_checks.md",
+          "reference/modules/catena.pipeline.md",
+          "reference/modules/catena.faults.md",
+          "reference/modules/catena.subsets.md",
+          "reference/modules/catena.scaffold.md",
+          "reference/modules/catena.graph.md",
+          "reference/modules/catena.graph_style.md",
+      ]},
+  ]},
 ]
 
-# Math rendering with KaTeX.
-#
-# `pymdownx.arithmatex` with `generic = true` (see below) leaves the maths as
-# inert `\(...\)` / `\[...\]` markup for a client-side renderer to pick up.
-# `_static/js/katex.js` is that glue: it hooks zensical's `document$` observable
-# so maths is re-rendered after each instant-navigation page swap, not just on
-# the initial load. It must be listed *before* the KaTeX bundles -- the
-# subscription is only registered here, and fires later, by which point
-# `renderMathInElement` is defined.
+# Katex
 extra_javascript = [
     "_static/js/katex.js",
     "https://unpkg.com/katex@0/dist/katex.min.js",
     "https://unpkg.com/katex@0/dist/contrib/auto-render.min.js",
+    "assets/termynal.js",
 ]
 extra_css = [
+    "_static/css/marimo-codehilite.css",
     "https://unpkg.com/katex@0/dist/katex.min.css",
+    "assets/termynal.css",
 ]
 
 [project.theme]
-
 language = "en"
-
-# The full set of available features is documented at
-# https://zensical.org/docs/setup/ -- these are the ones we always want.
+custom_dir = "overrides"
 features = [
     "announce.dismiss",
     "content.code.annotate",
@@ -55,18 +114,18 @@ features = [
     "content.footnote.tooltips",
     "content.tabs.link",
     "content.tooltips",
+    "navigation.footer",
+    "navigation.indexes",
     "navigation.instant",
     "navigation.instant.prefetch",
     "navigation.path",
     "navigation.sections",
+    "navigation.tabs",
+    "navigation.top",
     "navigation.tracking",
     "search.highlight",
     "toc.follow",
 ]
-
-[project.theme.icon]
-# Placeholder -- pick something apt from https://lucide.dev/icons/
-logo = "lucide/smile"
 
 [[project.theme.palette]]
 scheme = "default"
@@ -78,9 +137,10 @@ scheme = "slate"
 toggle.icon = "lucide/sun"
 toggle.name = "Switch to light mode"
 
-[[project.extra.social]]
-icon = "fontawesome/brands/github"
-link = "https://github.com/NERC-CEH"
+
+# Extensions
+# ----------
+# https://zensical.org/docs/setup/extensions/
 
 [project.markdown_extensions.abbr]
 [project.markdown_extensions.admonition]
@@ -91,8 +151,6 @@ link = "https://github.com/NERC-CEH"
 [project.markdown_extensions.toc]
 permalink = true
 [project.markdown_extensions.pymdownx.arithmatex]
-# `generic = true` emits renderer-agnostic markup for KaTeX to pick up at
-# runtime -- see the `extra_javascript` comment above.
 generic = true
 [project.markdown_extensions.pymdownx.betterem]
 [project.markdown_extensions.pymdownx.caret]
@@ -109,9 +167,14 @@ pygments_lang_class = true
 [project.markdown_extensions.pymdownx.magiclink]
 [project.markdown_extensions.pymdownx.mark]
 [project.markdown_extensions.pymdownx.smartsymbols]
+[project.markdown_extensions.pymdownx.snippets]
+base_path = ["."]
+check_paths = true
 [project.markdown_extensions.pymdownx.superfences]
 custom_fences = [
-  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" }
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+  { name = "bash", class = "bash", format = "markdown_exec.formatter", validator = "markdown_exec.validator" },
+  { name = "python", class = "python", format = "markdown_exec.formatter", validator = "markdown_exec.validator" },
 ]
 [project.markdown_extensions.pymdownx.tabbed]
 alternate_style = true
@@ -120,12 +183,12 @@ combine_header_slug = true
 custom_checkbox = true
 [project.markdown_extensions.pymdownx.tilde]
 
-
 # Mkdocstrings
 # ------------
+
 [project.plugins.mkdocstrings.handlers.python]
 inventories = ["https://docs.python.org/3/objects.inv"]
-paths = ["src"]
+paths = ["src", "recipes"]
 
 [project.plugins.mkdocstrings.handlers.python.options]
 annotations_path = "brief"
@@ -145,3 +208,10 @@ show_root_members_full_path = false
 show_source = false
 show_symbol_type_heading = true
 show_symbol_type_toc = true
+
+# mkdocs-typer2
+[project.markdown_extensions.tables]
+
+[project.markdown_extensions."mkdocs_typer2.markdown:makeExtension"]
+pretty = false
+engine = "native"

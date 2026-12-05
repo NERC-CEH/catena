@@ -69,5 +69,5 @@ python -c "import catena; print(catena.__version__)"
 catena --version  # with the cli extra
 ```
 
-Then try [Pipeline 101](../recipes/pipeline-101.md).
+Then try [Pipeline 101](../notebooks/recipes/pipeline_101/demo.md).
 To set up a development checkout, see [`CONTRIBUTING.md`](https://github.com/NERC-CEH/catena/blob/main/CONTRIBUTING.md).

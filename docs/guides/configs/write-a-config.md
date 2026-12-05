@@ -13,7 +13,7 @@ This page covers the shape of a config; the [configuration reference](../../refe
 
 ## The anatomy
 
-Here is a complete config — the one from [Pipeline 101](../../recipes/pipeline-101.md):
+Here is a complete config — the one from [Pipeline 101](../../notebooks/recipes/pipeline_101/demo.md):
 
 ```toml
 --8<-- "recipes/pipeline_101/config.toml"

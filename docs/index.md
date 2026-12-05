@@ -1,39 +1,120 @@
-# ukceh-catena
+---
+title: Home
+icon: lucide/house
+---
 
-A unit-safe, scalable foundation for building configurable xarray data pipelines and forward models.
+# Catena
 
-Built with
-[uv](https://docs.astral.sh/uv/),
-[just](https://just.systems/),
-[ruff](https://docs.astral.sh/ruff/),
-[pyright](https://github.com/microsoft/pyright),
-[pytest](https://pytest.org/),
-[marimo](https://marimo.io/) and
-[zensical](https://zensical.org/).
+An opinionated integration of [Apache Hamilton](https://github.com/DAGWorks-Inc/hamilton) and [xarray](https://xarray.dev) for building configurable environmental data pipelines.
 
-## Installation
+1. **Write the science code.** Ordinary Python functions that take and return `xarray.DataArray`s, with optional [annotations](https://docs.python.org/3/library/typing.html#typing.Annotated) declaring what each one requires and produces: units, dimensions, coordinates, dtype, temporal frequency.
+2. **Write the config.** A TOML file names the input files, the nodes and the outputs. Assembling or adapting a pipeline from here needs no Python.
+3. **Validate.** Catena assembles the whole graph before computing anything and checks every declared edge against the claim at the other end, via [`xarray-annotated`](https://github.com/jmarshrossney/xarray-annotated) and [pint](https://pint.readthedocs.io/en/stable/). A unit mismatch fails at the terminal in a second rather than forty minutes into a run.
+4. **Run.** In memory, out-of-core with dask, memory-bounded in blocks, or sharded across processes. The choice lives in the config, and none of it changes the science code.
 
-=== "uv"
+!!! warning "Alpha status"
 
-    ```sh
-    uv add git+https://github.com/NERC-CEH/catena --tag vX.Y.Z
-    ```
+    `catena` is an early-stage project under active development. Things will change without warning.
 
-=== "pip"
 
-    ```sh
-    pip install git+https://github.com/NERC-CEH/catena@vX.Y.Z
-    ```
+## A very simple demo
 
-Replace `vX.Y.Z` with a [release](https://github.com/NERC-CEH/catena/releases) tag.
+[Pipeline 101](notebooks/recipes/pipeline_101/demo.md) derives a temperature anomaly from 90 days of daily temperature at three sites, then reduces it to a per-site range.
+It has one input file, one configurable node function in a Python module, one node declared inline in the config, and one output file.
 
-## Usage
+<!-- The input file comes from `recipes/pipeline_101/make_data.py`. -->
 
-```python
-from catena import greet
+```python exec="true" session="index"
+import sys
 
-greet("world")
+sys.path.insert(0, "docs/_scripts")
+from catena_blocks import cli, make_data, png
+
+make_data("pipeline_101")
 ```
 
-See the [example](notebooks/example.md) for a worked notebook, and the
-[API reference](api.md) for the full interface.
+=== "Python module"
+
+    The science code: ordinary functions of `xarray.DataArray`s, annotated with the units they expect and return.
+
+    <!-- fmt:off -->
+    ```python
+    --8<-- "recipes/pipeline_101/nodes.py"
+    ```
+    <!-- fmt:on -->
+
+=== "TOML config"
+
+    The config names the input file, the module and its config, an inline node and the output.
+    From Python, the same structure can be passed as a dict.
+
+    ```toml
+    --8<-- "recipes/pipeline_101/config.toml"
+    ```
+
+=== "Graph visualisation"
+
+    Node labels carry the declared units, requested outputs are highlighted, and each node's config is drawn apart from its data inputs, so a wiring mistake is often visible before anything runs.
+
+    ```python exec="true" session="index"
+    print(
+        cli(
+            "graph recipes/pipeline_101/config.toml --png \\\n"
+            "  --output recipes/pipeline_101/pipeline"
+        )
+    )
+    print(png("recipes/pipeline_101/pipeline.png", "The Pipeline 101 DAG"))
+    ```
+
+=== "Dry-run"
+
+    `--dry-run` parses the config, opens the input headers, builds the DAG and checks every contract, without loading any data.
+
+    ```python exec="true" session="index"
+    print(cli("run --dry-run recipes/pipeline_101/config.toml"))
+    ```
+
+=== "Run"
+
+    ```python exec="true" session="index"
+    print(cli("run recipes/pipeline_101/config.toml"))
+    ```
+
+The [Pipeline 101 notebook](notebooks/recipes/pipeline_101/demo.md) runs the same pipeline through the Python API.
+
+## Navigating these docs
+
+<div class="grid cards" markdown>
+
+- **[Concepts](concepts/overview.md)** — how catena works, and why.
+- **[Guides](guides/install.md)** — how to do things. After [installing](guides/install.md), start at [Write a config](guides/configs/write-a-config.md) to adapt a pipeline, or [Bring your own module](guides/nodes/bring-your-own-module.md) to add nodes.
+- **[Recipes](recipes/index.md)** — complete pipelines as executable [marimo](https://marimo.io) notebooks.
+- **[Extending](extending/index.md)** — building a package on top of catena.
+- **[Reference](reference/configuration.md)** — every config key, file format, CLI flag and Python name.
+
+</div>
+
+## See also
+
+**Upstream**
+
+Catena offloads most of the hard work to several excellent libraries:
+
+- [Apache Hamilton](https://github.com/DAGWorks-Inc/hamilton) — the DAG engine.
+- [xarray](https://docs.xarray.dev/) — labelled N-D arrays.
+- [xarray-annotated](https://github.com/jmarshrossney/xarray-annotated) — per-function unit, dim, dtype, coord and frequency contracts using `typing.Annotated`.
+- [pint](https://pint.readthedocs.io), [pint-xarray](https://pint-xarray.readthedocs.io/en/stable/), and [cf-xarray](https://cf-xarray.readthedocs.io) — units validation machinery.
+- [dask](https://www.dask.org/) — parallel and out-of-core computation.
+- [Typer](https://typer.tiangolo.com/) — the CLI.
+
+**Downstream** 
+
+The following projects are using Catena:
+
+- [SatTerC](https://satterc.github.io/satterc/) — terrestrial carbon modelling.
+
+## Acknowledgements
+
+This work has been supported by:
+
+- NC-International

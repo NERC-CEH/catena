@@ -158,7 +158,7 @@ html = graph_html(catena.build_graph("config.toml", link=api_url))
 Write `html` into the page source, or return `mo.Html(html)` from a marimo notebook that is exported to the page.
 Zensical and Material for MkDocs preview a link's target on hover, but only for HTML links, so `graph_html` lays an invisible link with a `data-preview` attribute over each linked node's name.
 See its documentation for the other options, such as zoom controls and dark-scheme colours.
-The [recipes](../../recipes/flux-pipeline.md#the-dag) are built this way, linking each node to the documentation of `nodes.py` at the end of the page.
+The [recipes](../../notebooks/recipes/flux_pipeline/demo.md#the-dag) are built this way, linking each node to the documentation of `nodes.py` at the end of the page.
 
 ## From Python
 
