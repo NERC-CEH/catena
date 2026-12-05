@@ -36,8 +36,6 @@ def write_inputs(data_dir: Path = DATA_DIR) -> Path:
 
 
 if __name__ == "__main__":
-    _written = write_inputs()
-    _cwd = Path.cwd()
-    print(
-        f"wrote {_written.relative_to(_cwd) if _written.is_relative_to(_cwd) else _written}"
-    )
+    path = write_inputs()
+    cwd = Path.cwd()
+    print(f"wrote {path.relative_to(cwd) if path.is_relative_to(cwd) else path}")

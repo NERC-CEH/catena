@@ -106,7 +106,6 @@ def write_inputs(data_dir: Path = DATA_DIR) -> tuple[Path, Path]:
 
 
 if __name__ == "__main__":
+    cwd = Path.cwd()
     for path in write_inputs():
-        print(
-            f"wrote {path.relative_to(Path.cwd()) if path.is_relative_to(Path.cwd()) else path}"
-        )
+        print(f"wrote {path.relative_to(cwd) if path.is_relative_to(cwd) else path}")

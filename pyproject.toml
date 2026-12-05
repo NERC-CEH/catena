@@ -1,5 +1,7 @@
+# The whole minor of the uv-pre-commit hook's rev. `just bump` keeps the two in
+# step with the uv you have installed.
 [build-system]
-requires = ["uv_build>=0.8.10,<0.9.0"]
+requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
 
 [project]
@@ -24,6 +26,15 @@ dependencies = [
     "xarray-annotated[cf]>=0.9.0rc2",
     "zarr>=3.2.1",
 ]
+keywords = []
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  # CI tests exactly the Pythons listed here.
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+]
 
 [project.optional-dependencies]
 # The `catena` command-line interface. The Python API (catena.run, catena.dry_run,
@@ -39,41 +50,47 @@ all = ["ukceh-catena[cli,viz]"]
 catena = "catena.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/NERC-CEH/catena"
 Repository = "https://github.com/NERC-CEH/catena"
-Documentation = "https://github.com/NERC-CEH/catena"
+Documentation = "https://nerc-ceh.github.io/catena"
 
+# These bounds are floors, not pins: `uv sync` already resolves to the newest
+# version each one allows, so raising them changes nothing for anyone. Do not
+# "freshen" them, by hand or by bot. They exist only to stop resolution
+# reaching for something ancient, and `[tool.uv] exclude-newer` below means a
+# floor above the version that existed a week ago fails resolution outright.
+# So these want to be low. Raise one only to reach a feature you need.
 [dependency-groups]
 dev = [
+    # For `marimo check`. Notebooks run in the environment their own inline
+    # script metadata declares, so their dependencies are not listed here.
+    "marimo>=0.23.16",
+    "pre-commit>=4.6.1",
+    "pyright>=1.1.411",
+    "ruff>=0.16.1",
+    "rust-just>=1.57.0",
     {include-group = "docs"},
     {include-group = "test"},
-    "pre-commit>=4.5.1",
-    "pyright>=1.1.409",
-    "ruff>=0.15.4",
-    "rust-just>=1.46.0",
 ]
 docs = [
-    {include-group = "recipes"},
     "ukceh-catena[cli,viz]",
-    "marimo>=0.23.0",
-    "marimo-md-export>=0.5.2",
     "markdown-exec>=1.11.0",
     "mkdocs-typer2[termynal]>=0.4.1",
-    "mkdocstrings-python>=2.0.3",
-    "zensical>=0.0.24,<0.0.74",
-]
-recipes = [
-    "matplotlib>=3.10.8",
+    "mkdocstrings-python>=2.0.5",
+    "zensical>=0.0.52,<0.0.74",
 ]
 test = [
     "ukceh-catena[cli,viz]",
-    "coverage>=7.13.5",
     # For tests that write CRS-bearing files, and the latitude/longitude guide.
     "pyproj>=3.7.2",
     "rioxarray>=0.22.0",
-    "pytest>=9.0.2",
+    "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
 ]
+
+# Named explicitly, because uv_build otherwise expects the normalised
+# distribution name, which differs from the import name in general.
+[tool.uv.build-backend]
+module-name = "catena"
 
 [tool.pytest]
 testpaths = ["tests"]
@@ -92,10 +109,10 @@ include = ["src/", "tests/"]
 
 [tool.ruff]
 line-length = 88
-indent-width = 4
-target-version = "py312"
 
 [tool.ruff.lint]
+# Ruff broadened its default rule set in 0.16, so always select explicitly:
+# that way a version bump cannot change which rules apply.
 select = [
     "E",   # pycodestyle errors
     "D",   # pydocstyle
@@ -110,25 +127,37 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Except tests and scripts from docstring requirements
-"tests/**" = ["D", "E501"]
-"scripts/**" = ["D"]
+# Docstrings are required in the package only. A negated pattern, so tests,
+# notebooks and any hand-made scripts are exempt without being named here.
+"!src/**" = ["D"]
+"tests/**" = ["E501"]
 # Typer CLI modules use typer.Option() in function signatures as standard practice.
 "src/catena/cli/**" = ["B008"]
-# Marimo notebooks use bare expressions for display output (B018),
-# contain prose that naturally exceeds 88 chars (E501),
-# include academic citations with en dashes (RUF001),
-# may have unused variables from exploratory cells (F841),
-# use scientific notation with Greek letters (RUF003),
-# and are exploratory notebooks without module docstrings (D100, D401).
-"recipes/**" = ["B018", "E501", "F841", "RUF001", "RUF003", "D100", "D401", "F821"]
+# Marimo notebooks are not listed here: they can live anywhere, and a path
+# pattern would also exempt the helper modules beside them. Each notebook
+# instead starts, below its script metadata, with
+#   # ruff: noqa: B018, E501, F841, RUF001, RUF003, RUF100
+# because several rules encode assumptions that are false for notebooks:
+#   B018    a bare trailing expression IS the cell's output mechanism.
+#   E501    long prose/URLs inside mo.md() cannot be rewrapped by ruff format,
+#           and a `# noqa` after the closing quotes flip-flops forever
+#           (marimo strips the two spaces, ruff format restores them).
+#   F841    exploratory cells leave unused variables around.
+#   RUF001  prose contains en dashes; RUF003 contains Greek letters.
+#   RUF100  so the codes a notebook does not trigger yet are neither reported
+#           as unused nor stripped by `ruff check --fix`.
+# If "PL" is ever added to select above, add to that comment:
+#   PLR1711 ruff deletes the bare `return` that ends every cell and
+#           `marimo check --fix` re-adds it -- an infinite flip-flop.
+#   PLC0415 notebook imports live inside cells by design.
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
 
 [tool.uv]
+# Resolve against the index as it was a week ago, so a same-day release cannot
+# break a fresh `uv sync`. Note the corollary: a lower bound in
+# [dependency-groups] must be at or below the version that existed a week ago,
+# or resolution fails outright.
 exclude-newer = "1 week"
-exclude-newer-package = { dotdoc = false, marimo-md-export = false , xarray-annotated = false }
-
-[tool.uv.build-backend]
-module-name = "catena"
+exclude-newer-package = { dotdoc = false, marimo-md-export = false, xarray-annotated = false }

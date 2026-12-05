@@ -1,10 +1,12 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = [
-#     "ukceh-catena[all] @ git+https://github.com/NERC-CEH/catena",
+#     "ukceh-catena[all] @ git+https://github.com/NERC-CEH/catena@v0.5.0rc1",
 #     "marimo",
 # ]
 # ///
+# ruff: noqa: B018, E501, F841, RUF001, RUF003, RUF100
+# docs: recipes/flux-pipeline.md
 
 """Interactive, executable walkthrough of the Catena flux pipeline."""
 

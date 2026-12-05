@@ -1,0 +1,7 @@
+name: setup
+description: System dependencies that catena's CI jobs and docs build need.
+runs:
+  using: composite
+  steps:
+    # The recipe notebooks render their graphs, and the graph tests skip without it.
+    - uses: ts-graphviz/setup-graphviz@v2

@@ -39,11 +39,16 @@ pre-commit run --all-files
 You can use [`just`](https://github.com/casey/just) (installed by `uv sync`) for common tasks, e.g.
 
 ```bash
-just lint          # ruff format + check (modifies files)
-just typecheck     # pyright static type check
-just test          # pytest
-just docs          # build the docs with zensical
+just lint             # ruff format + check, marimo check (modifies files)
+just typecheck        # pyright static type check
+just test             # pytest
+just check-notebooks  # run the recipe notebooks against the working tree
+just docs-notebooks   # export the recipe notebooks into docs/recipes/
+just docs             # build the docs with zensical
 ```
+
+The justfile comes from the [python-package-template](https://github.com/jmarshrossney/python-package-template) and is updated with `copier update`.
+Recipes specific to catena go in `catena.just`, which it imports.
 
 Run `just -l` to list all available commands.
 
@@ -52,9 +57,9 @@ Run `just -l` to list all available commands.
 
 The docs are built with [zensical](https://zensical.org/).
 
-`just docs` depends on `just docs-recipes`, which runs each recipe's marimo notebook through `marimo-md-export`.
-That executes the pipelines, so a docs build is also a check that the recipes still work.
-It takes a while though.
+`just docs-notebooks` runs each recipe's marimo notebook through `marimo-md-export`, writing each to the page its `# docs:` line names, such as `docs/recipes/pipeline-101.md`.
+That executes the pipelines, so it takes a while.
+`just docs` builds the site from the notebooks as last exported, without re-running them.
 
 The docs are structured under six tabs:
 
@@ -80,8 +85,8 @@ A recipe is a complete worked pipeline in `recipes/<name>/`, containing:
 - `nodes.py` — the node functions
 - `config.toml` — the pipeline
 - `make_data.py` — a deterministic generator for synthetic inputs, exposing `write_inputs(data_dir)`
-- `demo.py` — a marimo notebook that runs it, with a PEP 723 header so `marimo edit --sandbox` installs its dependencies
-- a page in `docs/recipes/`, plus a `docs-recipes` line in the `justfile` exporting the notebook
+- `demo.py` — a marimo notebook that runs it, with a PEP 723 header so `marimo edit --sandbox` installs its dependencies, the `# ruff: noqa:` line below it that `just new-notebook` writes, and a `# docs: recipes/<name>.md` line below that
+- an entry for `recipes/<name>.md` in the `Recipes` section of the `zensical.toml` nav
 
 Add it to `tests/test_recipes.py` as well.
 
