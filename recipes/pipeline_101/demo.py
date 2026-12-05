@@ -6,6 +6,7 @@
 # ]
 # ///
 # ruff: noqa: B018, E501, F841, RUF001, RUF003, RUF100
+# docs: recipes/pipeline-101.md
 
 """Executable walkthrough of the smallest complete catena pipeline."""
 

@@ -30,6 +30,7 @@ keywords = []
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
+  # CI tests exactly the Pythons listed here.
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
@@ -49,7 +50,6 @@ all = ["ukceh-catena[cli,viz]"]
 catena = "catena.cli:main"
 
 [project.urls]
-Homepage = "https://nerc-ceh.github.io/catena"
 Repository = "https://github.com/NERC-CEH/catena"
 Documentation = "https://nerc-ceh.github.io/catena"
 
@@ -80,7 +80,6 @@ docs = [
 ]
 test = [
     "ukceh-catena[cli,viz]",
-    "coverage>=7.15.2",
     # For tests that write CRS-bearing files, and the latitude/longitude guide.
     "pyproj>=3.7.2",
     "rioxarray>=0.22.0",
@@ -110,8 +109,6 @@ include = ["src/", "tests/"]
 
 [tool.ruff]
 line-length = 88
-indent-width = 4
-target-version = "py312"
 
 [tool.ruff.lint]
 # Ruff broadened its default rule set in 0.16, so always select explicitly:

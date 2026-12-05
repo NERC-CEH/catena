@@ -2217,7 +2217,6 @@ viz = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "coverage" },
     { name = "marimo" },
     { name = "markdown-exec" },
     { name = "mkdocs-typer2", extra = ["termynal"] },
@@ -2242,7 +2241,6 @@ docs = [
     { name = "zensical" },
 ]
 test = [
-    { name = "coverage" },
     { name = "pyproj" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -2271,7 +2269,6 @@ provides-extras = ["cli", "viz", "all"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "coverage", specifier = ">=7.15.2" },
     { name = "marimo", specifier = ">=0.23.16" },
     { name = "markdown-exec", specifier = ">=1.11.0" },
     { name = "mkdocs-typer2", extras = ["termynal"], specifier = ">=0.4.1" },
@@ -2295,7 +2292,6 @@ docs = [
     { name = "zensical", specifier = ">=0.0.52,<0.0.74" },
 ]
 test = [
-    { name = "coverage", specifier = ">=7.15.2" },
     { name = "pyproj", specifier = ">=3.7.2" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "pytest-cov", specifier = ">=7.1.0" },

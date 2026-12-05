@@ -19,7 +19,7 @@ An opinionated integration of [Apache Hamilton](https://github.com/DAGWorks-Inc/
 
 ## A very simple demo
 
-[Pipeline 101](notebooks/recipes/pipeline_101/demo.md) derives a temperature anomaly from 90 days of daily temperature at three sites, then reduces it to a per-site range.
+[Pipeline 101](recipes/pipeline-101.md) derives a temperature anomaly from 90 days of daily temperature at three sites, then reduces it to a per-site range.
 It has one input file, one configurable node function in a Python module, one node declared inline in the config, and one output file.
 
 <!-- The input file comes from `recipes/pipeline_101/make_data.py`. -->
@@ -80,7 +80,7 @@ make_data("pipeline_101")
     print(cli("run recipes/pipeline_101/config.toml"))
     ```
 
-The [Pipeline 101 notebook](notebooks/recipes/pipeline_101/demo.md) runs the same pipeline through the Python API.
+The [Pipeline 101 notebook](recipes/pipeline-101.md) runs the same pipeline through the Python API.
 
 ## Navigating these docs
 

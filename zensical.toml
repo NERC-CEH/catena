@@ -53,8 +53,8 @@ nav = [
   ]},
   { "Recipes" = [
       "recipes/index.md",
-      "notebooks/recipes/pipeline_101/demo.md",
-      "notebooks/recipes/flux_pipeline/demo.md",
+      "recipes/pipeline-101.md",
+      "recipes/flux-pipeline.md",
   ]},
   { "Extending" = [
       "extending/index.md",

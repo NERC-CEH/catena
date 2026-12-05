@@ -6,6 +6,7 @@
 # ]
 # ///
 # ruff: noqa: B018, E501, F841, RUF001, RUF003, RUF100
+# docs: recipes/flux-pipeline.md
 
 """Interactive, executable walkthrough of the Catena flux pipeline."""
 
@@ -46,7 +47,7 @@ def _(mo):
     It keeps the scientific functions in a Python module and moves the pipeline wiring into TOML.
 
     The pipeline produces annual carbon totals, weekly GPP, and a comparison with a synthetic satellite product.
-    It uses the same Python API as [Pipeline 101](../pipeline_101/demo.md); this page focuses on the pipeline itself.
+    It uses the same Python API as [Pipeline 101](pipeline-101.md); this page focuses on the pipeline itself.
     """)
     return
 

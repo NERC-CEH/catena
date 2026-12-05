@@ -42,4 +42,4 @@ Because the config names every node and every function declares its signature, c
 Execution strategy — in memory, out-of-core, blocked or sharded — is a config decision, so the same pipeline runs on a laptop and across a cluster.
 [Execution and scaling](execution.md) helps you choose; [Scale up a pipeline](../guides/run/scale-up.md) has the settings.
 
-[Pipeline 101](../notebooks/recipes/pipeline_101/demo.md) is all four stages in miniature.
+[Pipeline 101](../recipes/pipeline-101.md) is all four stages in miniature.
