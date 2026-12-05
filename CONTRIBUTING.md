@@ -57,7 +57,7 @@ Run `just -l` to list all available commands.
 
 The docs are built with [zensical](https://zensical.org/).
 
-`just docs-notebooks` runs each recipe's marimo notebook through `marimo-md-export`, writing each to the page its `# docs:` line names, such as `docs/recipes/pipeline-101.md`.
+`just docs-notebooks` runs each recipe's marimo notebook through `marimo-md-export`, writing each to the page named by `output` under `[tool.marimo-md-export]` in its script metadata, such as `docs/recipes/pipeline-101.md`.
 That executes the pipelines, so it takes a while.
 `just docs` builds the site from the notebooks as last exported, without re-running them.
 
@@ -85,7 +85,7 @@ A recipe is a complete worked pipeline in `recipes/<name>/`, containing:
 - `nodes.py` — the node functions
 - `config.toml` — the pipeline
 - `make_data.py` — a deterministic generator for synthetic inputs, exposing `write_inputs(data_dir)`
-- `demo.py` — a marimo notebook that runs it, with a PEP 723 header so `marimo edit --sandbox` installs its dependencies, the `# ruff: noqa:` line below it that `just new-notebook` writes, and a `# docs: recipes/<name>.md` line below that
+- `demo.py` — a marimo notebook that runs it, with a PEP 723 header so `marimo edit --sandbox` installs its dependencies and declaring `output = "docs/recipes/<name>.md"` under `[tool.marimo-md-export]`, and the `# ruff: noqa:` line below it that `just new-notebook` writes
 - an entry for `recipes/<name>.md` in the `Recipes` section of the `zensical.toml` nav
 
 Add it to `tests/test_recipes.py` as well.
