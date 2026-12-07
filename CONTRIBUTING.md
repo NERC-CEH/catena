@@ -46,8 +46,8 @@ just docs-notebooks  # run and export the recipe notebooks into docs/recipes/
 just docs            # build the docs with zensical
 ```
 
-The justfile comes from the [python-package-template](https://github.com/jmarshrossney/python-package-template) and is updated with `copier update`.
-Recipes specific to catena go in `catena.just`, which it imports.
+Most recipes come from the [python-package-template](https://github.com/jmarshrossney/python-package-template) in `template.just`, which `copier update` maintains.
+Recipes specific to catena go in `justfile`, which imports it; a recipe there with the name of one in `template.just` replaces it.
 
 Run `just -l` to list all available commands.
 
