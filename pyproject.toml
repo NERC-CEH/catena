@@ -1,5 +1,4 @@
-# The whole minor of the uv-pre-commit hook's rev. `just bump` keeps the two in
-# step with the uv you have installed.
+# `just bump` keeps this in step with the uv-pre-commit rev.
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
@@ -53,16 +52,10 @@ catena = "catena.cli:main"
 Repository = "https://github.com/NERC-CEH/catena"
 Documentation = "https://nerc-ceh.github.io/catena"
 
-# These bounds are floors, not pins: `uv sync` already resolves to the newest
-# version each one allows, so raising them changes nothing for anyone. Do not
-# "freshen" them, by hand or by bot. They exist only to stop resolution
-# reaching for something ancient, and `[tool.uv] exclude-newer` below means a
-# floor above the version that existed a week ago fails resolution outright.
-# So these want to be low. Raise one only to reach a feature you need.
+# Floors, not pins: raise one only for a feature you need, never past `exclude-newer`.
 [dependency-groups]
 dev = [
-    # For `marimo check`. Notebooks run in the environment their own inline
-    # script metadata declares, so their dependencies are not listed here.
+    # For `marimo check`; notebooks declare their own dependencies.
     "marimo>=0.23.16",
     "pre-commit>=4.6.1",
     "pyright>=1.1.411",
@@ -87,8 +80,7 @@ test = [
     "pytest-cov>=7.1.0",
 ]
 
-# Named explicitly, because uv_build otherwise expects the normalised
-# distribution name, which differs from the import name in general.
+# The import name, which uv_build would otherwise derive from `name`.
 [tool.uv.build-backend]
 module-name = "catena"
 
@@ -111,8 +103,7 @@ include = ["src/", "tests/", "dev/"]
 line-length = 88
 
 [tool.ruff.lint]
-# Ruff broadened its default rule set in 0.16, so always select explicitly:
-# that way a version bump cannot change which rules apply.
+# Explicit, so a ruff upgrade cannot change which rules apply.
 select = [
     "E",   # pycodestyle errors
     "D",   # pydocstyle
@@ -127,37 +118,17 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Docstrings are required in the package only. A negated pattern, so tests,
-# notebooks and any hand-made scripts are exempt without being named here.
+# Docstrings are required in the package only.
 "!src/**" = ["D"]
 "tests/**" = ["E501"]
 # Typer CLI modules use typer.Option() in function signatures as standard practice.
 "src/catena/cli/**" = ["B008"]
-# Marimo notebooks are not listed here: they can live anywhere, and a path
-# pattern would also exempt the helper modules beside them. Each notebook
-# instead starts, below its script metadata, with
-#   # ruff: noqa: B018, E501, F841, RUF001, RUF003, RUF100
-# because several rules encode assumptions that are false for notebooks:
-#   B018    a bare trailing expression IS the cell's output mechanism.
-#   E501    long prose/URLs inside mo.md() cannot be rewrapped by ruff format,
-#           and a `# noqa` after the closing quotes flip-flops forever
-#           (marimo strips the two spaces, ruff format restores them).
-#   F841    exploratory cells leave unused variables around.
-#   RUF001  prose contains en dashes; RUF003 contains Greek letters.
-#   RUF100  so the codes a notebook does not trigger yet are neither reported
-#           as unused nor stripped by `ruff check --fix`.
-# If "PL" is ever added to select above, add to that comment:
-#   PLR1711 ruff deletes the bare `return` that ends every cell and
-#           `marimo check --fix` re-adds it -- an infinite flip-flop.
-#   PLC0415 notebook imports live inside cells by design.
+# Notebooks exempt themselves with a `# ruff: noqa:` line; dev/notebooks.py explains it.
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
 
 [tool.uv]
-# Resolve against the index as it was a week ago, so a same-day release cannot
-# break a fresh `uv sync`. Note the corollary: a lower bound in
-# [dependency-groups] must be at or below the version that existed a week ago,
-# or resolution fails outright.
+# A same-day release cannot break `uv sync`; every floor above must predate the cutoff.
 exclude-newer = "1 week"
 exclude-newer-package = { dotdoc = false, marimo-md-export = false, xarray-annotated = false }
