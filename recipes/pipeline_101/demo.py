@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = [
-#     "ukceh-catena[all] @ git+https://github.com/NERC-CEH/catena@v0.5.0rc1",
+#     "ukceh-catena[all] @ git+https://github.com/NERC-CEH/catena@v0.5.0",
 #     "marimo",
 # ]
 #
