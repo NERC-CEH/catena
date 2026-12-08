@@ -5,7 +5,7 @@ build-backend = "uv_build"
 
 [project]
 name = "ukceh-catena"
-version = "0.5.0rc1"
+version = "0.5.0"
 description = "A unit-safe, scalable foundation for building configurable xarray data pipelines and forward models."
 authors = [
     { name = "jmarshrossney", email = "17361029+jmarshrossney@users.noreply.github.com" }
@@ -22,7 +22,7 @@ dependencies = [
     "numpy>=2.4.2",
     "tomli-w>=1.2.0",
     "xarray>=2026.2.0",
-    "xarray-annotated[cf]>=0.9.0rc2",
+    "xarray-annotated[cf]>=0.9.0",
     "zarr>=3.2.1",
 ]
 keywords = []

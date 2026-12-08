@@ -2187,7 +2187,7 @@ wheels = [
 
 [[package]]
 name = "ukceh-catena"
-version = "0.5.0rc1"
+version = "0.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "apache-hamilton" },
@@ -2262,7 +2262,7 @@ requires-dist = [
     { name = "typer", marker = "extra == 'cli'", specifier = ">=0.24.1" },
     { name = "ukceh-catena", extras = ["cli", "viz"], marker = "extra == 'all'" },
     { name = "xarray", specifier = ">=2026.2.0" },
-    { name = "xarray-annotated", extras = ["cf"], specifier = ">=0.9.0rc2" },
+    { name = "xarray-annotated", extras = ["cf"], specifier = ">=0.9.0" },
     { name = "zarr", specifier = ">=3.2.1" },
 ]
 provides-extras = ["cli", "viz", "all"]
@@ -2503,7 +2503,7 @@ wheels = [
 
 [[package]]
 name = "xarray-annotated"
-version = "0.9.0rc2"
+version = "0.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pandas" },
@@ -2511,9 +2511,9 @@ dependencies = [
     { name = "pint-xarray" },
     { name = "xarray" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1a/0a/5d1dae640950cec6bec210b4e4c6e36bf8173d4b3d38f56a8d6a302a07d8/xarray_annotated-0.9.0rc2.tar.gz", hash = "sha256:35c3a6c5221bc235948829797bf2c1d2ec1d6db4de8af82d72002ff52443bd94", size = 54527, upload-time = "2026-11-19T10:37:21.889Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/44/9b/b26ef20f2843c5c6801e7336e2ded4e4ff84db805d776f1870e6c3cca54f/xarray_annotated-0.9.0.tar.gz", hash = "sha256:131efa806eaf74ad6fd336bf8f5d334c6972436231557eb357d39bd85a0035c8", size = 54118, upload-time = "2026-12-08T11:23:57.093Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/02/a6/87fe82b473ac2c5a35e751b4873536ef7fea7402b0ea03f08c23696a749d/xarray_annotated-0.9.0rc2-py3-none-any.whl", hash = "sha256:10759856a9c0d1ace24dbb9c2d8874a936b13e10dd8a28c72449a23a569d3964", size = 65202, upload-time = "2026-11-19T10:37:20.712Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/38/405ebb7435b27207590cc31abacd4c9c2edc625b708333b932f7dd4fd989/xarray_annotated-0.9.0-py3-none-any.whl", hash = "sha256:2bb5f22b13beae8a454bfb35861e1183fe0784acee9b2cdcd72991f7c7eb77c1", size = 65065, upload-time = "2026-12-08T11:23:56.154Z" },
 ]
 
 [package.optional-dependencies]
