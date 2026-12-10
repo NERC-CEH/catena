@@ -93,6 +93,19 @@ class WrittenOutput:
     measured.
     """
 
+    def to_dict(self) -> dict[str, Any]:
+        """Return the output as JSON-ready data."""
+        return {
+            "label": self.label,
+            "path": str(self.path),
+            "variables": list(self.variables),
+            "size_bytes": self.size_bytes,
+        }
+
+
+RUN_SCHEMA_VERSION = 1
+"""The version of the layout `RunReport.to_dict` returns."""
+
 
 @dataclass(frozen=True)
 class RunReport:
@@ -111,6 +124,26 @@ class RunReport:
     written: tuple[WrittenOutput, ...] = ()
     elapsed: float = 0.0
     """Wall-clock seconds, config parse to last byte written."""
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the report as JSON-ready data, without the datasets themselves.
+
+        `schema_version` is raised whenever the layout changes in a way a
+        consumer could notice, other than by gaining a key.
+
+        Examples
+        --------
+        >>> report = RunReport(None, elapsed=1.5)
+        >>> data = report.to_dict()
+        >>> data["schema_version"], data["written"], data["elapsed"]
+        (1, [], 1.5)
+        """
+        return {
+            "schema_version": RUN_SCHEMA_VERSION,
+            "config_file": None if self.config_file is None else str(self.config_file),
+            "written": [output.to_dict() for output in self.written],
+            "elapsed": self.elapsed,
+        }
 
 
 def run(

@@ -13,6 +13,7 @@ from mcp.types import CallToolResult, TextContent
 import catena.mcp
 from catena.mcp import build_server, main
 from catena.mcp import server as server_module
+from catena.mcp.jobs import Jobs, run_job
 from catena.mcp.server import GUIDE, Workspace
 
 SNAPSHOT = Path(__file__).parent / "mcp_tools.json"
@@ -212,6 +213,10 @@ class TestConfigs:
         text = await _call(workspace, "read_config", path="configs/good.toml")
         assert "[weekly]" in _text(text)
 
+    async def test_validate_config_reports_a_missing_config(self, workspace):
+        message = await _error(workspace, "validate_config", path="configs/nope.toml")
+        assert "no config file" in message
+
     async def test_read_config_missing(self, workspace):
         message = await _error(workspace, "read_config", path="configs/nope.toml")
         assert "no config" in message
@@ -260,6 +265,152 @@ class TestConfigs:
             overwrite=True,
         )
         assert "inputs.nc" in (workspace / "configs" / "good.toml").read_text()
+
+
+def _runnable(workspace: Path, name: str, expression: str | None = None) -> str:
+    """Write a config with an output, optionally computed by `expression`."""
+    node = (
+        dedent(
+            f"""\
+            [[node]]
+            name = "derived"
+            inputs = ["temperature"]
+            expression = "{expression}"
+            """
+        )
+        if expression
+        else ""
+    )
+    output = "derived" if expression else "mean_temperature_weekly"
+    (workspace / "configs" / name).write_text(
+        (workspace / "configs" / "good.toml").read_text()
+        + node
+        + dedent(
+            f"""\
+            [outputs]
+            path = "results/{name}.nc"
+            vars = ["{output}"]
+            """
+        )
+    )
+    return f"configs/{name}"
+
+
+SLOW = "__import__('time').sleep(60) or temperature"
+
+
+class TestRunning:
+    async def test_run_pipeline_rejects_a_config_that_fails_its_dry_run(
+        self, workspace
+    ):
+        bad = (
+            (workspace / "configs" / "good.toml")
+            .read_text()
+            .replace('"temperature"', '"precipitation"')
+        )
+        (workspace / "configs" / "bad.toml").write_text(bad)
+        data = await _ok(workspace, "run_pipeline", path="configs/bad.toml")
+        assert data["state"] == "rejected"
+        assert data["job_id"] is None
+        assert not data["dry_run"]["ok"]
+        assert not (workspace / ".catena-mcp").exists()
+
+    async def test_run_pipeline_returns_the_result_of_a_quick_run(self, workspace):
+        path = _runnable(workspace, "run.toml")
+        data = await _ok(workspace, "run_pipeline", path=path)
+        assert data["state"] == "succeeded", data
+        assert data["config_file"] == path
+        [written] = data["report"]["written"]
+        assert written["path"] == "configs/results/run.toml.nc"
+        assert written["variables"] == ["mean_temperature_weekly"]
+        [summary] = data["report"]["outputs"]
+        assert [v["name"] for v in summary["variables"]] == ["mean_temperature_weekly"]
+        assert any("DAG built" in line for line in data["log"])
+
+    async def test_a_failing_run_reports_its_error(self, workspace):
+        path = _runnable(workspace, "fail.toml", expression="1 / 0 + temperature")
+        data = await _ok(workspace, "run_pipeline", path=path)
+        assert data["state"] == "failed"
+        assert "ZeroDivisionError" in data["error"]
+
+    async def test_a_slow_run_can_be_polled_and_cancelled(self, workspace):
+        path = _runnable(workspace, "slow.toml", expression=SLOW)
+        async with Client(build_server(workspace)) as client:
+            started = (
+                await client.call_tool("run_pipeline", {"path": path, "wait": 0})
+            ).structured_content
+            assert started is not None
+            assert started["state"] == "running"
+            job_id = started["job_id"]
+            status = (
+                await client.call_tool("job_status", {"job_id": job_id, "wait": 0.5})
+            ).structured_content
+            assert status is not None
+            assert status["state"] == "running"
+            cancelled = (
+                await client.call_tool("cancel_job", {"job_id": job_id})
+            ).structured_content
+            assert cancelled is not None
+            assert cancelled["state"] == "cancelled"
+
+    async def test_unknown_job(self, workspace):
+        message = await _error(workspace, "job_status", job_id="nope")
+        assert "no job 'nope'" in message
+
+    @pytest.mark.parametrize("job_id", ["../configs", ".", "a/b"])
+    def test_job_ids_cannot_leave_the_jobs_directory(self, workspace, job_id):
+        jobs = Jobs(workspace)
+        jobs.dir.mkdir(parents=True)
+        with pytest.raises(ValueError, match="no job"):
+            jobs.status(job_id)
+
+    def test_a_job_another_server_started_is_lost_without_a_result(self, workspace):
+        jobs = Jobs(workspace)
+        job_id = jobs.start(workspace / _runnable(workspace, "s.toml", SLOW))
+        try:
+            later = Jobs(workspace)
+            assert later.status(job_id)["state"] == "lost"
+        finally:
+            jobs.cancel(job_id)
+
+    def test_a_job_that_dies_without_a_result_has_failed(self, workspace):
+        jobs = Jobs(workspace)
+        job_id = jobs.start(workspace / _runnable(workspace, "s.toml", SLOW))
+        proc = jobs._procs[job_id]
+        proc.kill()
+        proc.wait()
+        status = jobs.status(job_id)
+        assert status["state"] == "failed"
+        assert "exited without a result" in status["error"]
+
+
+class TestRunJob:
+    """`run_job` runs in a subprocess for real, so coverage needs it in-process."""
+
+    def test_success_writes_the_report(self, workspace, tmp_path):
+        job_dir = tmp_path / "job"
+        job_dir.mkdir()
+        assert run_job(workspace / _runnable(workspace, "ok.toml"), job_dir) == 0
+        report = json.loads((job_dir / "report.json").read_text())
+        assert report["outputs"][0]["variables"][0]["name"] == "mean_temperature_weekly"
+        assert "DAG built" in (job_dir / "log.txt").read_text()
+
+    def test_catena_error_writes_its_message(self, workspace, tmp_path):
+        job_dir = tmp_path / "job"
+        job_dir.mkdir()
+        assert run_job(workspace / "configs" / "missing.toml", job_dir) == 1
+        error = json.loads((job_dir / "error.json").read_text())["error"]
+        assert error.startswith("There is no config file")
+        assert "Traceback" not in error
+
+    def test_other_errors_carry_the_traceback(self, workspace, tmp_path):
+        job_dir = tmp_path / "job"
+        job_dir.mkdir()
+        path = _runnable(workspace, "fail.toml", expression="1 / 0 + temperature")
+        assert run_job(workspace / path, job_dir) == 1
+        error = json.loads((job_dir / "error.json").read_text())["error"]
+        assert error.startswith("ZeroDivisionError")
+        assert "Traceback" in error
 
 
 class TestMain:

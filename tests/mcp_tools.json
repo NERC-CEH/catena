@@ -1,4 +1,17 @@
 {
+  "cancel_job": {
+    "properties": {
+      "job_id": {
+        "title": "Job Id",
+        "type": "string"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "title": "cancel_jobArguments",
+    "type": "object"
+  },
   "describe_dataset": {
     "properties": {
       "path": {
@@ -43,6 +56,24 @@
     "title": "describe_modulesArguments",
     "type": "object"
   },
+  "job_status": {
+    "properties": {
+      "job_id": {
+        "title": "Job Id",
+        "type": "string"
+      },
+      "wait": {
+        "default": 0,
+        "title": "Wait",
+        "type": "number"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "title": "job_statusArguments",
+    "type": "object"
+  },
   "list_files": {
     "properties": {
       "pattern": {
@@ -70,6 +101,24 @@
       "path"
     ],
     "title": "read_configArguments",
+    "type": "object"
+  },
+  "run_pipeline": {
+    "properties": {
+      "path": {
+        "title": "Path",
+        "type": "string"
+      },
+      "wait": {
+        "default": 20,
+        "title": "Wait",
+        "type": "number"
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "title": "run_pipelineArguments",
     "type": "object"
   },
   "scaffold_config": {

@@ -22,6 +22,7 @@ from ..errors import (
 from ..importing import discover_registered_modules, is_file_form
 from ..pipeline import DryRunError, dry_run
 from ..scaffold import generate_config
+from .jobs import Jobs
 
 GUIDE = files(__package__).joinpath("guide.md").read_text(encoding="utf-8")
 """The agent guide, sent to the client as the server's instructions."""
@@ -215,6 +216,44 @@ def build_server(root: str | Path) -> MCPServer:
         `message` and, where it applies, a `hint` saying how to fix it.
         """
         return _report(ws.config(path), path)
+
+    jobs = Jobs(ws.root)
+
+    @server.tool()
+    @_reported
+    def run_pipeline(path: str, wait: float = 20) -> dict[str, Any]:
+        """Run a config: compute its outputs and write them, as a background job.
+
+        Dry-runs the config first; if that finds a fault, no job starts and
+        `state` is `rejected`, with the dry-run report under `dry_run`. Otherwise
+        the run starts and this waits up to `wait` seconds (at most 50) for it to
+        finish. Returns the job's status, as `job_status` does: if `state` is
+        still `running`, call `job_status` with its `job_id` until it is not.
+        """
+        target = ws.config(path)
+        report = _report(target, path)
+        if not report["ok"]:
+            return {"job_id": None, "state": "rejected", "dry_run": report}
+        return jobs.status(jobs.start(target), wait=wait)
+
+    @server.tool()
+    @_reported
+    def job_status(job_id: str, wait: float = 0) -> dict[str, Any]:
+        """Return a run's state and latest progress, and its result once finished.
+
+        Waits up to `wait` seconds (at most 50) for a running job to finish
+        first. `state` is `running`, `succeeded`, `failed`, `cancelled`, or `lost`
+        for a job whose server exited before it finished. On success, `report`
+        lists each file written and summarises it from its metadata, as
+        `describe_dataset` does; on failure, `error` says why.
+        """
+        return jobs.status(job_id, wait=wait)
+
+    @server.tool()
+    @_reported
+    def cancel_job(job_id: str) -> dict[str, Any]:
+        """Stop a running job, and return its status."""
+        return jobs.cancel(job_id)
 
     return server
 
