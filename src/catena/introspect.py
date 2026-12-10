@@ -90,8 +90,8 @@ def declared_dict(declared: Declared | None) -> dict[str, Any] | None:
     >>> declared_dict(Declared(unit=Unit("K"), dims=Dims("time")))
     {'unit': 'K', 'dims': {'names': ['time'], 'ordered': False}}
     """
-    # TODO: replace with xarray-annotated's own serialisation once it has a public
-    # one; this mirrors the private `xarray_annotated._contract._marker_dict`.
+    # Mirrors the private `xarray_annotated._contract._marker_dict` until
+    # jmarshrossney/xarray-annotated#51 adds a public one; a test fails when it does.
     if declared is None:
         return None
     out: dict[str, Any] = {}

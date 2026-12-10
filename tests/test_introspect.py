@@ -168,6 +168,13 @@ class TestDescribeModules:
 
 
 class TestDeclaredDict:
+    def test_upstream_has_no_public_serialisation_yet(self):
+        assert not hasattr(Declared, "to_dict"), (
+            "xarray-annotated now has Declared.to_dict "
+            "(jmarshrossney/xarray-annotated#51): use it in place of "
+            "catena.introspect.declared_dict, and delete this test."
+        )
+
     def test_none(self):
         assert declared_dict(None) is None
 
