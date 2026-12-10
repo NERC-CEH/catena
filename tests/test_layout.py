@@ -32,6 +32,17 @@ HAMILTON_IMPORTERS = frozenset(
     }
 )
 
+# Modules whose API may still change without notice. Each must open its docstring
+# with `EXPERIMENTAL_DOCSTRING` and its docs page with `EXPERIMENTAL_ADMONITION`;
+# no other module may carry either. To graduate a module, remove it here and the
+# tests name the markers left to delete.
+EXPERIMENTAL: frozenset[str] = frozenset()
+
+EXPERIMENTAL_DOCSTRING = "Experimental:"
+EXPERIMENTAL_ADMONITION = '!!! warning "Experimental"'
+
+MODULE_PAGES = pathlib.Path(__file__).parents[1] / "docs" / "reference" / "modules"
+
 
 def _module_sources() -> dict[str, str]:
     """Every module in the installed package, mapped to its source text."""
@@ -56,6 +67,51 @@ class TestSubpackagesAreOptionalExtras:
             if mod.ispkg
         }
         assert packages == {"catena.cli"}
+
+
+def _docstring(text: str) -> str:
+    return ast.get_docstring(ast.parse(text)) or ""
+
+
+def _page_opening(name: str) -> str | None:
+    """The first line after the title of a module's docs page, if it has a page."""
+    page = MODULE_PAGES / f"{name}.md"
+    if not page.exists():
+        return None
+    body = [line for line in page.read_text().splitlines()[1:] if line.strip()]
+    return body[0] if body else ""
+
+
+class TestExperimentalModulesAreMarked:
+    """An experimental module says so in its docstring and on its docs page.
+
+    The marker is a list rather than a namespace, so graduating a module changes
+    no import path.
+    """
+
+    @pytest.mark.parametrize("name", sorted(EXPERIMENTAL))
+    def test_listed_module_exists(self, name):
+        assert name in _module_sources()
+
+    @pytest.mark.parametrize("name", sorted(EXPERIMENTAL))
+    def test_listed_module_docstring_is_marked(self, name):
+        assert _docstring(_module_sources()[name]).startswith(EXPERIMENTAL_DOCSTRING)
+
+    @pytest.mark.parametrize("name", sorted(EXPERIMENTAL))
+    def test_listed_module_page_is_marked(self, name):
+        assert _page_opening(name) == EXPERIMENTAL_ADMONITION
+
+    def test_no_unlisted_module_is_marked(self):
+        offenders = [
+            name
+            for name, text in _module_sources().items()
+            if name not in EXPERIMENTAL
+            and (
+                _docstring(text).startswith(EXPERIMENTAL_DOCSTRING)
+                or _page_opening(name) == EXPERIMENTAL_ADMONITION
+            )
+        ]
+        assert not offenders, offenders
 
 
 class TestHamiltonIsConfinedToTheDagModules:
