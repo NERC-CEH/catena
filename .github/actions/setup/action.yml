@@ -4,4 +4,26 @@ runs:
   using: composite
   steps:
     # The recipe notebooks render their graphs, and the graph tests skip without it.
-    - uses: ts-graphviz/setup-graphviz@v2
+    # Some ubuntu-26.04 runner images (seen on 20261207.23.1) have no Ubuntu
+    # package sources, only Microsoft's, so the install falls back to adding them.
+    - name: Install graphviz
+      shell: bash
+      run: |
+        set -euo pipefail
+        install() {
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq graphviz
+        }
+        if ! install; then
+          echo "::warning::graphviz not found; adding Ubuntu's archive to apt's sources and retrying"
+          . /etc/os-release
+          printf '%s\n' \
+            "Types: deb" \
+            "URIs: http://archive.ubuntu.com/ubuntu" \
+            "Suites: ${VERSION_CODENAME} ${VERSION_CODENAME}-updates" \
+            "Components: main universe" \
+            "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" \
+            | sudo tee /etc/apt/sources.list.d/ubuntu-archive.sources >/dev/null
+          install
+        fi
+        dot -V
