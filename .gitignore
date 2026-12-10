@@ -34,3 +34,6 @@ tmp/
 
 # OS
 .DS_Store
+
+# Agent trial runs: workspaces, transcripts and grades
+dev/agent_trial/runs/

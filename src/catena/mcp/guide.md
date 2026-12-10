@@ -21,8 +21,12 @@ Writing a config:
 - To read several files, use one `[inputs.<label>]` section per file.
   A labelled section names each node `<variable>_<label>`, so set `suffix = ""` on it for the bare names the modules consume.
 - To load a file variable under another node name, make `vars` a table: `{ node_name = "file_variable" }`.
-- An `[outputs.<label>]` section has a `path` and the `vars` (node names) to write there.
-- A module's settings go in its own section, under the keys `describe_modules` lists.
+- A config that writes one file may use a single `[outputs]` section, with a `path` and the `vars` (node names) to write.
+  A labelled `[outputs.<label>]` section adds the same `_<label>` suffix to each name in a `vars` list, so set `suffix = ""` on it too.
+- A `.py` module in the workspace needs a section with `_import_path = "<path to the module, relative to the config>"`.
+  Its section label is yours to choose.
+  Only a module that `list_modules` lists is named by its section label alone, with no `_import_path`.
+- A module's settings go in its section, under the keys `describe_modules` lists.
 - Paths in a config resolve against the config's own directory.
 
 A dry run that passes does not prove the science is right.
