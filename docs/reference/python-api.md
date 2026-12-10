@@ -69,5 +69,6 @@ Everything that touches a Hamilton `Driver` or graph object.
 | [`catena.faults`](modules/catena.faults.md) | `Fault`, the record of one fault a dry run reports, and the list of fault kinds. |
 | [`catena.subsets`](modules/catena.subsets.md) | Parallel subset runs: shared Zarr stores, region writes, and merging the parts. |
 | [`catena.scaffold`](modules/catena.scaffold.md) | Generating a starting config from a set of modules, and listing what a config loads. |
+| [`catena.introspect`](modules/catena.introspect.md) | Experimental. Describing modules, nodes and data files as JSON-ready records. |
 | [`catena.graph`](modules/catena.graph.md) | `build_graph`; `GraphStyle`, which applies the same styling to any Hamilton view. |
 | [`catena.graph_style`](modules/catena.graph_style.md) | The `GraphvizSpec` defaults, and the TOML override `catena graph --style` reads. |
