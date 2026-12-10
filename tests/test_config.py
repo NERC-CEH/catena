@@ -12,7 +12,11 @@ from catena.config import (
     ParsedConfig,
     load_config,
 )
-from catena.errors import CatenaFileExistsError, CatenaValueError
+from catena.errors import (
+    CatenaFileExistsError,
+    CatenaFileNotFoundError,
+    CatenaValueError,
+)
 
 TEST_CONFIG_PATH = Path(__file__).parent / "test_config.toml"
 
@@ -39,6 +43,10 @@ class TestLoadConfig:
         assert hasattr(parsed_config, "driver_config")
         assert hasattr(parsed_config, "input_specs")
         assert hasattr(parsed_config, "output_specs")
+
+    def test_missing_file_raises_catena_error(self, tmp_path):
+        with pytest.raises(CatenaFileNotFoundError, match="no config file"):
+            load_config(tmp_path / "nope.toml")
 
 
 class TestModules:
