@@ -49,6 +49,9 @@ nav = [
           "guides/run/drive-from-python.md",
           "guides/run/scale-up.md",
       ]},
+      { "Agents" = [
+          "guides/agents/mcp-server.md",
+      ]},
       "guides/troubleshooting.md",
   ]},
   { "Recipes" = [
@@ -85,6 +88,7 @@ nav = [
           "reference/modules/catena.subsets.md",
           "reference/modules/catena.scaffold.md",
           "reference/modules/catena.introspect.md",
+          "reference/modules/catena.mcp.md",
           "reference/modules/catena.graph.md",
           "reference/modules/catena.graph_style.md",
       ]},

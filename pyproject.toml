@@ -45,10 +45,14 @@ viz = [
     "apache-hamilton[visualization]>=1.90.0",
     "dotdoc[hamilton]>=0.1.0",
 ]
+# Experimental: the `catena-mcp` server (`catena.mcp`). Left out of `all` until it
+# is stable.
+mcp = ["mcp>=2.3.0"]
 all = ["ukceh-catena[cli,viz]"]
 
 [project.scripts]
 catena = "catena.cli:main"
+catena-mcp = "catena.mcp:main"
 
 [project.urls]
 Repository = "https://github.com/NERC-CEH/catena"
@@ -74,7 +78,7 @@ docs = [
     "zensical>=0.0.52,<0.0.74",
 ]
 test = [
-    "ukceh-catena[cli,viz]",
+    "ukceh-catena[cli,mcp,viz]",
     # For tests that write CRS-bearing files, and the latitude/longitude guide.
     "pyproj>=3.7.2",
     "rioxarray>=0.22.0",

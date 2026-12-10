@@ -1,0 +1,132 @@
+{
+  "describe_dataset": {
+    "properties": {
+      "path": {
+        "title": "Path",
+        "type": "string"
+      },
+      "vars": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Vars"
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "title": "describe_datasetArguments",
+    "type": "object"
+  },
+  "describe_modules": {
+    "properties": {
+      "modules": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Modules",
+        "type": "array"
+      }
+    },
+    "required": [
+      "modules"
+    ],
+    "title": "describe_modulesArguments",
+    "type": "object"
+  },
+  "list_files": {
+    "properties": {
+      "pattern": {
+        "default": "**/*",
+        "title": "Pattern",
+        "type": "string"
+      }
+    },
+    "title": "list_filesArguments",
+    "type": "object"
+  },
+  "list_modules": {
+    "properties": {},
+    "title": "list_modulesArguments",
+    "type": "object"
+  },
+  "read_config": {
+    "properties": {
+      "path": {
+        "title": "Path",
+        "type": "string"
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "title": "read_configArguments",
+    "type": "object"
+  },
+  "scaffold_config": {
+    "properties": {
+      "modules": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Modules",
+        "type": "array"
+      },
+      "overwrite": {
+        "default": false,
+        "title": "Overwrite",
+        "type": "boolean"
+      },
+      "path": {
+        "title": "Path",
+        "type": "string"
+      }
+    },
+    "required": [
+      "modules",
+      "path"
+    ],
+    "title": "scaffold_configArguments",
+    "type": "object"
+  },
+  "validate_config": {
+    "properties": {
+      "path": {
+        "title": "Path",
+        "type": "string"
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "title": "validate_configArguments",
+    "type": "object"
+  },
+  "write_config": {
+    "properties": {
+      "path": {
+        "title": "Path",
+        "type": "string"
+      },
+      "toml": {
+        "title": "Toml",
+        "type": "string"
+      }
+    },
+    "required": [
+      "path",
+      "toml"
+    ],
+    "title": "write_configArguments",
+    "type": "object"
+  }
+}
