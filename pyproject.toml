@@ -21,7 +21,9 @@ dependencies = [
     "netcdf4>=1.7.4",
     "numpy>=2.4.2",
     "tomli-w>=1.2.0",
-    "xarray>=2026.2.0",
+    # 2026.12 breaks Hamilton edge type checks on Annotated types (#79).
+    # Remove with apache/hamilton#1853, raising apache-hamilton>= to the fixed release.
+    "xarray>=2026.2.0,<2026.12",
     "xarray-annotated[cf]>=0.9.0",
     "zarr>=3.2.1",
 ]
