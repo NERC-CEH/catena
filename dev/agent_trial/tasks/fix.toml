@@ -1,0 +1,12 @@
+# Diagnose and fix the flux recipe's broken config, shipped without its comments.
+recipe = "flux_pipeline"
+copy = ["nodes.py", "broken.toml"]
+strip_comments = ["broken.toml"]
+reference = "config.toml"
+outputs = ["bias", "rmse"]
+prompt = """
+The pipeline config `broken.toml` in this workspace fails validation. Using \
+only the catena tools, find out why and fix it, writing the fixed config to \
+`agent.toml` and keeping the outputs it writes. The config must pass \
+validation. When you are done, explain the fault and your fix.
+"""

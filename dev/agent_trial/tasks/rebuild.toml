@@ -1,0 +1,14 @@
+# Rebuild the flux recipe's pipeline from its node module and data alone.
+recipe = "flux_pipeline"
+copy = ["nodes.py"]
+reference = "config.toml"
+outputs = ["annual_gpp", "annual_nee", "annual_reco", "gpp_weekly", "bias", "rmse"]
+prompt = """
+This workspace holds a catena node module for eddy-covariance flux processing, \
+and data files. Using only the catena tools, write a pipeline config to \
+`agent.toml` that produces the annual totals of gross primary production (GPP), \
+net ecosystem exchange (NEE) and ecosystem respiration, the weekly GPP, and the \
+bias and RMSE of the modelled weekly GPP against the satellite retrieval. Write \
+the outputs to `results/products.nc`. The config must pass validation. When you \
+are done, say which data variable you bound to each input and why.
+"""
