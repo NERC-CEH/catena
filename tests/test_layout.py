@@ -37,7 +37,7 @@ HAMILTON_IMPORTERS = frozenset(
 # with `EXPERIMENTAL_DOCSTRING` and its docs page with `EXPERIMENTAL_ADMONITION`;
 # no other module may carry either. To graduate a module, remove it here and the
 # tests name the markers left to delete.
-EXPERIMENTAL: frozenset[str] = frozenset({"catena.introspect"})
+EXPERIMENTAL: frozenset[str] = frozenset({"catena.introspect", "catena.mcp"})
 
 EXPERIMENTAL_DOCSTRING = "Experimental:"
 EXPERIMENTAL_ADMONITION = '!!! warning "Experimental"'
@@ -61,13 +61,13 @@ def _module_sources() -> dict[str, str]:
 class TestSubpackagesAreOptionalExtras:
     """A subpackage exists only when its contents are behind an install extra."""
 
-    def test_only_cli_is_a_subpackage(self):
+    def test_only_cli_and_mcp_are_subpackages(self):
         packages = {
             mod.name
             for mod in pkgutil.walk_packages(catena.__path__, "catena.")
             if mod.ispkg
         }
-        assert packages == {"catena.cli"}
+        assert packages == {"catena.cli", "catena.mcp"}
 
 
 def _docstring(text: str) -> str:
@@ -162,6 +162,49 @@ class TestTyperIsConfinedToTheCli:
         assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
 
 
+class TestMcpIsConfinedToItsSubpackage:
+    """No catena module outside `catena.mcp` may import the `mcp` SDK.
+
+    The SDK ships in the optional `mcp` extra. `catena.mcp` itself imports it at
+    run time only in its submodules, so that `catena-mcp` can answer a missing
+    extra with an install hint.
+    """
+
+    @staticmethod
+    def _imports_mcp(text: str) -> bool:
+        tree = ast.parse(text)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import) and any(
+                a.name.split(".")[0] == "mcp" for a in node.names
+            ):
+                return True
+            if (
+                isinstance(node, ast.ImportFrom)
+                and not node.level
+                and node.module
+                and node.module.split(".")[0] == "mcp"
+            ):
+                return True
+        return False
+
+    def test_no_module_outside_catena_mcp_imports_mcp(self):
+        offenders = [
+            name
+            for name, text in _module_sources().items()
+            if self._imports_mcp(text)
+            and name != "catena.mcp"
+            and not name.startswith("catena.mcp.")
+        ]
+        assert not offenders, offenders
+
+    def test_import_catena_mcp_needs_no_mcp(self):
+        code = (
+            "import sys; sys.modules['mcp'] = None; "
+            "import catena.mcp; assert catena.mcp.main"
+        )
+        assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
+
+
 def _catena_imports(text: str) -> set[str]:
     """The catena modules a source file imports, absolute or relative."""
     tree = ast.parse(text)
@@ -206,7 +249,7 @@ class TestOptionalExtrasStayUnimported:
     to a `TYPE_CHECKING` block, and this is what keeps it there.
     """
 
-    @pytest.mark.parametrize("package", ["graphviz", "rioxarray", "pyproj"])
+    @pytest.mark.parametrize("package", ["graphviz", "rioxarray", "pyproj", "mcp"])
     def test_importing_catena_does_not_load(self, package):
         code = (
             "import sys, catena; "

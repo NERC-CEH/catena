@@ -85,6 +85,7 @@ nav = [
           "reference/modules/catena.subsets.md",
           "reference/modules/catena.scaffold.md",
           "reference/modules/catena.introspect.md",
+          "reference/modules/catena.mcp.md",
           "reference/modules/catena.graph.md",
           "reference/modules/catena.graph_style.md",
       ]},

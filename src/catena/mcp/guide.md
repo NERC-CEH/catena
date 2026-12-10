@@ -1,0 +1,30 @@
+catena runs data pipelines described by a TOML config.
+A config names node modules, the data files to load as `[inputs.*]`, and the nodes to write as `[outputs.*]`.
+Each node is a Python function, and its parameters are the nodes or inputs it consumes.
+Nodes declare contracts on what they consume and produce: unit, dims, coords, dtype and time frequency.
+catena checks every contract across the whole pipeline before anything runs.
+
+Work in this order:
+
+1. Find what is available: `list_modules` for installed node modules, and `list_files` for data files, `.py` node modules and existing configs in the workspace.
+2. Read the modules with `describe_modules`.
+   Its `data_inputs` are what a config must load from files, and each node's inputs show the contracts they declare.
+3. Read the candidate data files with `describe_dataset`, and match their variables to the data inputs by meaning, units, dims and time frequency.
+4. Start a config with `scaffold_config`, then edit it with `write_config`.
+5. Fix every fault the dry run reports, then write the config again.
+   Repeat until the report says `ok`.
+
+Writing a config:
+
+- A config that reads one file may use a single `[inputs]` section, with a `path` and a `vars` list; its variables become nodes of the same name.
+  `scaffold_config` writes this form.
+- To read several files, use one `[inputs.<label>]` section per file.
+  A labelled section names each node `<variable>_<label>`, so set `suffix = ""` on it for the bare names the modules consume.
+- To load a file variable under another node name, make `vars` a table: `{ node_name = "file_variable" }`.
+- An `[outputs.<label>]` section has a `path` and the `vars` (node names) to write there.
+- A module's settings go in its own section, under the keys `describe_modules` lists.
+- Paths in a config resolve against the config's own directory.
+
+A dry run that passes does not prove the science is right.
+Contracts catch mismatched units, dims and frequencies, not a wrong choice of variable that happens to match.
+Say which choices you made and why.

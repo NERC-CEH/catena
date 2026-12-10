@@ -70,5 +70,6 @@ Everything that touches a Hamilton `Driver` or graph object.
 | [`catena.subsets`](modules/catena.subsets.md) | Parallel subset runs: shared Zarr stores, region writes, and merging the parts. |
 | [`catena.scaffold`](modules/catena.scaffold.md) | Generating a starting config from a set of modules, and listing what a config loads. |
 | [`catena.introspect`](modules/catena.introspect.md) | Experimental. Describing modules, nodes and data files as JSON-ready records. |
+| [`catena.mcp`](modules/catena.mcp.md) | Experimental. The `catena-mcp` server, which offers an agent tools to compose and check pipelines. Needs the `mcp` extra. |
 | [`catena.graph`](modules/catena.graph.md) | `build_graph`; `GraphStyle`, which applies the same styling to any Hamilton view. |
 | [`catena.graph_style`](modules/catena.graph_style.md) | The `GraphvizSpec` defaults, and the TOML override `catena graph --style` reads. |
