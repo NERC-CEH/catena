@@ -13,7 +13,7 @@ from typing import Any, Self
 
 import tomli_w
 
-from .errors import CatenaFileExistsError, CatenaValueError
+from .errors import CatenaFileExistsError, CatenaFileNotFoundError, CatenaValueError
 from .importing import (
     discover_registered_modules,
     is_file_form,
@@ -98,6 +98,8 @@ class Config:
     def load(cls, path: str | os.PathLike) -> Self:
         """Load a TOML file; relative paths resolve against its directory."""
         path = Path(path).resolve()
+        if not path.is_file():
+            raise CatenaFileNotFoundError(f"There is no config file at {path}.")
         with open(path, "rb") as f:
             try:
                 data = tomllib.load(f)

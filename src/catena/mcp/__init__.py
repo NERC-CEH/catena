@@ -9,9 +9,12 @@ catena-mcp --root path/to/workspace
 ```
 
 The tools wrap library functions: `catena.introspect.describe_modules` and
-`describe_dataset`, `catena.scaffold.generate_config` and
-`catena.pipeline.dry_run`. `build_server` returns the server for a workspace,
-for use from Python or a test.
+`describe_dataset`, `catena.scaffold.generate_config`, and
+`catena.pipeline.dry_run` and `run`. A run happens in a subprocess, tracked by
+`catena.mcp.jobs`, so it can take longer than a tool call.
+
+`build_server` returns the server for a workspace, for use from Python or a
+test.
 
 The paths a config names, such as its inputs, outputs and `_import_path`s, are
 not confined to the workspace.

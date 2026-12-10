@@ -57,15 +57,20 @@ To work on catena itself, run the server from a checkout instead: `uv run --dire
 | `read_config` | Return the text of a config. |
 | `write_config` | Write a config, then dry-run it. |
 | `validate_config` | Dry-run a config, as `catena run --dry-run --json` does. |
+| `run_pipeline` | Dry-run a config and, if it passes, run it as a background job, waiting a few seconds for a quick run to finish. |
+| `job_status` | Report a job's progress, and its outputs once it finishes, each summarised from its metadata. |
+| `cancel_job` | Stop a running job. |
 
-Each tool wraps a library function: `catena.introspect.describe_modules` and `describe_dataset`, `catena.scaffold.generate_config` and `catena.pipeline.dry_run`.
+Each tool wraps a library function: `catena.introspect.describe_modules` and `describe_dataset`, `catena.scaffold.generate_config`, and `catena.pipeline.dry_run` and `run`.
+A run happens in a separate process, which keeps its progress log and result in `.catena-mcp/jobs/` in the workspace.
 
 ## Limits
 
 - Only the paths tools take are confined to the workspace.
   The paths a config names, such as its inputs, outputs and `_import_path`s, are not, and a `[[node]]` expression runs arbitrary Python, as it does from the command line.
   Point the server at a workspace you would run catena in yourself.
-- The server cannot run a pipeline yet.
+- A job runs in a process the server starts, and the server only keeps track of the jobs it started.
+  If the server exits while a job is running, the job carries on, but `job_status` from a new server reports it as `lost` unless it has already written its result.
 
 ## What the agent is told
 

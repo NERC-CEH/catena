@@ -2,7 +2,7 @@ catena runs data pipelines described by a TOML config.
 A config names node modules, the data files to load as `[inputs.*]`, and the nodes to write as `[outputs.*]`.
 Each node is a Python function, and its parameters are the nodes or inputs it consumes.
 Nodes declare contracts on what they consume and produce: unit, dims, coords, dtype and time frequency.
-catena checks every contract across the whole pipeline before anything runs.
+catena checks every contract across the whole pipeline before anything runs, so a dry run is cheap and a run is not.
 
 Work in this order:
 
@@ -13,6 +13,9 @@ Work in this order:
 4. Start a config with `scaffold_config`, then edit it with `write_config`.
 5. Fix every fault the dry run reports, then write the config again.
    Repeat until the report says `ok`.
+6. Run it with `run_pipeline`, only if the task asks for results.
+   A run that has not finished when the call returns keeps going: follow it with `job_status`, and stop it with `cancel_job` if it is no longer wanted.
+   Check the outputs it reports, such as their units and time axes, against what was asked for.
 
 Writing a config:
 

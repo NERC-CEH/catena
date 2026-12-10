@@ -5,6 +5,8 @@ run — input checks, output pre-flight, provenance — is tested here rather th
 through the CLI.
 """
 
+import json
+
 import pytest
 import xarray as xr
 
@@ -54,6 +56,21 @@ class TestRun:
         assert written.variables == tuple(report.outputs["daily"].data_vars)
         assert written.size_bytes == out.stat().st_size
         assert report.elapsed > 0
+
+    def test_report_to_dict_is_json_without_the_datasets(
+        self, tmp_path, synthetic_data_dir
+    ):
+        out = tmp_path / "out.nc"
+        cfg = _config(tmp_path, synthetic_data_dir, out)
+        data = json.loads(json.dumps(run(cfg).to_dict()))
+        assert data["schema_version"] == 1
+        assert data["config_file"] == str(cfg)
+        assert "outputs" not in data
+        (written,) = data["written"]
+        assert written["label"] == "daily"
+        assert written["path"] == str(out)
+        assert written["variables"] == ["warmth"]
+        assert written["size_bytes"] == out.stat().st_size
 
     def test_no_outputs_reports_nothing_written(self, tmp_path, synthetic_data_dir):
         """A checks-only config is legitimate: it still parses, loads and builds."""
