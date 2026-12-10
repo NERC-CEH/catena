@@ -3,7 +3,7 @@
 Writes, under `data/` beside this file:
 
 - `station.nc`: two winters of daily air temperature (degC), precipitation
-  (mm d-1) and wind speed (m s-1) at two sites;
+  (mm d-1) and wind speed (m s-1) at two sites, an upland one and a valley one;
 - `station_2024.nc`: the same variables for the following year;
 - `reanalysis.nc`: the same two winters as a reanalysis product delivers them,
   temperature `t2m` in kelvin and precipitation `tp` as a mass flux.
@@ -18,7 +18,9 @@ import xarray as xr
 
 DATA_DIR = Path(__file__).parent / "data"
 SEED = 20221001
-SITES = ["upland", "valley"]
+# Integer ids: a string coordinate trips a netCDF4 crash when a file is reopened
+# in one process (Unidata/netcdf4-python#1444), as the docs build does.
+SITES = [1, 2]
 
 
 def _weather(start: str, end: str, seed: int) -> xr.Dataset:
@@ -26,7 +28,7 @@ def _weather(start: str, end: str, seed: int) -> xr.Dataset:
     rng = np.random.default_rng(seed)
     time = np.arange(start, end, dtype="datetime64[D]").astype("datetime64[ns]")
     day = np.arange(time.size)
-    # Coldest in mid-January; the upland site runs four degrees colder.
+    # Coldest in mid-January; site 1, in the uplands, runs four degrees colder.
     season = -np.cos(2 * np.pi * (day - 106) / 365.25)
     offset = np.array([-4.0, 0.0])
     tair = (
