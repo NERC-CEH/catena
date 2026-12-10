@@ -49,6 +49,9 @@ nav = [
           "guides/run/drive-from-python.md",
           "guides/run/scale-up.md",
       ]},
+      { "Agents" = [
+          "guides/agents/mcp-server.md",
+      ]},
       "guides/troubleshooting.md",
   ]},
   { "Recipes" = [
