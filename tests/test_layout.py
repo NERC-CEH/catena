@@ -29,6 +29,7 @@ HAMILTON_IMPORTERS = frozenset(
         "catena.wiring_check",
         "catena.graph",
         "catena.scaffold",
+        "catena.introspect",
     }
 )
 
@@ -36,7 +37,7 @@ HAMILTON_IMPORTERS = frozenset(
 # with `EXPERIMENTAL_DOCSTRING` and its docs page with `EXPERIMENTAL_ADMONITION`;
 # no other module may carry either. To graduate a module, remove it here and the
 # tests name the markers left to delete.
-EXPERIMENTAL: frozenset[str] = frozenset()
+EXPERIMENTAL: frozenset[str] = frozenset({"catena.introspect"})
 
 EXPERIMENTAL_DOCSTRING = "Experimental:"
 EXPERIMENTAL_ADMONITION = '!!! warning "Experimental"'
