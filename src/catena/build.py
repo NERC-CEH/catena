@@ -7,18 +7,25 @@ them. Raised in a `[[node]]` expression, it is the cause of a `CatenaValueError`
 naming the node. A node that wants an inner join aligns its operands explicitly,
 with `xr.align(a, b, join="inner")`.
 
+A node that returns a pint quantity raises a `CatenaValueError` naming it, whether
+the quantity is the result itself, the data of a returned `DataArray` or of a
+`Dataset` variable, or an item of a returned list, tuple, `dict` or dataclass. Call
+`xarray_annotated.units.dequantify` on a quantified array before returning it. A
+`[[node]]` that returns a quantified `DataArray` has it dequantified for it.
+
 An application that prints catena's errors itself can call
 `quiet_hamilton_errors` to stop Hamilton logging the same failures again.
 """
 
 import contextlib
+import dataclasses
 import logging
 from pathlib import Path
 from typing import Any
 
 import xarray as xr
 from hamilton import driver
-from hamilton.lifecycle import GraphExecutionHook
+from hamilton.lifecycle import GraphExecutionHook, NodeExecutionHook
 from hamilton.settings import ENABLE_POWER_USER_MODE
 from xarray_annotated import ContractError
 
@@ -67,6 +74,61 @@ class _ExactAlignment(GraphExecutionHook):
         # Hamilton calls this from a `finally`, so the option is restored when a
         # node raises.
         self._stack.close()
+
+
+class _NoQuantifiedResults(NodeExecutionHook):
+    """Refuse a node result that holds a pint quantity."""
+
+    def run_before_node_execution(self, **kwargs: Any) -> None:
+        """Do nothing: only results are checked."""
+
+    def run_after_node_execution(
+        self, *, node_name: str, result: Any, success: bool, **kwargs: Any
+    ) -> None:
+        """Raise if a successful node's result holds a pint quantity."""
+        if success and _holds_quantity(result):
+            raise CatenaValueError(
+                f"Node {node_name!r} returned a pint quantity. Nodes pass on plain "
+                f"arrays labelled with their units: call "
+                f"xarray_annotated.units.dequantify on a quantified array before "
+                f"returning it."
+            )
+
+
+def _holds_quantity(result: Any) -> bool:
+    """Return whether `result`, or an item or field of it, holds a pint quantity."""
+    if _is_quantified(result):
+        return True
+    if isinstance(result, dict):
+        items = result.values()
+    elif isinstance(result, list | tuple):
+        items = result
+    elif dataclasses.is_dataclass(result) and not isinstance(result, type):
+        items = (getattr(result, f.name) for f in dataclasses.fields(result))
+    else:
+        return False
+    return any(_is_quantified(item) for item in items)
+
+
+def _is_quantified(value: Any) -> bool:
+    """Return whether `value` is a pint quantity or an array holding one."""
+    if isinstance(value, xr.DataArray):
+        variables = [value.variable, *value.coords.variables.values()]
+    elif isinstance(value, xr.Dataset):
+        variables = list(value.variables.values())
+    else:
+        return _is_pint(value)
+    # `Variable._data` is the wrapper itself, so a lazily opened variable is not
+    # read; `_meta` finds pint inside dask chunks.
+    return any(
+        _is_pint(v._data) or _is_pint(getattr(v._data, "_meta", None))
+        for v in variables
+    )
+
+
+def _is_pint(value: Any) -> bool:
+    # Duck-typed: pint is not a direct dependency.
+    return hasattr(value, "magnitude") and hasattr(value, "units")
 
 
 def build_driver(
@@ -138,7 +200,7 @@ def build_driver(
         driver.Builder()
         .with_modules(*modules_)
         .with_config(config)
-        .with_adapters(_ExactAlignment())
+        .with_adapters(_ExactAlignment(), _NoQuantifiedResults())
     )
 
     if allow_module_overrides:
