@@ -23,10 +23,11 @@ snow_data()
 The model is the degree-day snow model of the [fault gallery](../../reference/faults.md), [`snow.py`](https://github.com/NERC-CEH/catena/blob/main/docs/examples/snow/snow.py).
 It needs daily air temperature in degrees Celsius and daily precipitation as a depth per day:
 
+<!-- fmt:off -->
 ```python
-DailyTemperature = Annotated[xr.DataArray, Unit("degC"), Freq("D")]
-DailyDepth = Annotated[xr.DataArray, Unit("mm d-1"), Freq("D")]
+--8<-- "docs/examples/snow/snow.py:16:17"
 ```
+<!-- fmt:on -->
 
 The files, all for the same two sites over the same two years:
 

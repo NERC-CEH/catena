@@ -17,7 +17,6 @@ import xarray_annotated as xra
 from catena import DryRunError, dry_run, run
 
 SNOW = Path(__file__).parents[1] / "docs" / "examples" / "snow"
-PAGE = Path(__file__).parents[1] / "docs/guides/configs/adapt-data-to-a-model.md"
 
 RIGHT = ["station", "reanalysis", "hourly", "distractor"]
 WRONG_BUT_VALID = ["reanalysis-wrong", "hourly-wrong", "distractor-first-try"]
@@ -39,12 +38,6 @@ def snow(tmp_path_factory) -> Path:
 def station(snow) -> dict[str, xr.Dataset]:
     with xra.enabled(True):
         return run(snow / "choice" / "station.toml").outputs
-
-
-def test_the_page_quotes_the_models_contracts():
-    model = (SNOW / "snow.py").read_text()
-    quoted = PAGE.read_text().split("```python\n", 1)[1].split("```", 1)[0]
-    assert all(line in model for line in quoted.splitlines())
 
 
 def test_every_config_is_named_here():
