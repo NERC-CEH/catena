@@ -10,7 +10,12 @@ from hamilton.settings import ENABLE_POWER_USER_MODE
 
 import catena
 from catena.errors import CatenaValueError
-from catena.wiring_check import WiringWarning, check_wiring
+from catena.wiring_check import (
+    WiringWarning,
+    check_wiring,
+    shadowed_inputs,
+    unused_inputs,
+)
 
 
 def _da():
@@ -142,6 +147,18 @@ class TestUnused:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             check_wiring(dr, ["out"], {"x": _da()})
+
+
+class TestShadowed:
+    def test_an_input_named_like_a_computed_node_is_refused(self, register):
+        dr = _consumer_module(register)
+        with pytest.raises(CatenaValueError, match="loaded input 'out' has the name"):
+            check_wiring(dr, ["out"], {"x": _da(), "out": _da()})
+
+    def test_a_shadowed_input_is_not_also_unused(self, register):
+        dr = _consumer_module(register)
+        assert unused_inputs(dr, ["out"], {"x": _da(), "out": _da()}) == []
+        assert shadowed_inputs(dr, {"x": _da(), "out": _da()}) == ["out"]
 
 
 class TestUnboundMessage:

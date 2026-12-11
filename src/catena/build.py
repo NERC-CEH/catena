@@ -25,6 +25,7 @@ from typing import Any
 
 import xarray as xr
 from hamilton import driver
+from hamilton.graph_utils import find_functions
 from hamilton.lifecycle import GraphExecutionHook, NodeExecutionHook
 from hamilton.settings import ENABLE_POWER_USER_MODE
 from xarray_annotated import ContractError
@@ -131,6 +132,29 @@ def _is_pint(value: Any) -> bool:
     return hasattr(value, "magnitude") and hasattr(value, "units")
 
 
+def _refuse_redefined_functions(modules: dict[str, Any]) -> None:
+    """Raise if a function is defined by more than one of `modules`.
+
+    Hamilton refuses this too, but with a bare `ValueError` that names neither
+    source as the config does. `modules` maps each identifier to its module.
+    """
+    sources: dict[str, list[str]] = {}
+    for mod, module in modules.items():
+        source = "[[node]] / [[resample]]" if mod == "node" else repr(mod)
+        for name, _ in find_functions(module):
+            sources.setdefault(name, []).append(source)
+    if clashes := {name: s for name, s in sources.items() if len(s) > 1}:
+        lines = "\n".join(
+            f"  {name!r} is defined by {' and '.join(s)}"
+            for name, s in sorted(clashes.items())
+        )
+        raise CatenaValueError(
+            f"node names must be unique across modules and generated nodes:\n{lines}"
+            f"\nRename one of each, or allow a later module to override an earlier "
+            f"one (allow_module_overrides=True; CLI: --allow-overrides)."
+        )
+
+
 def build_driver(
     modules: list[str],
     config: dict[str, Any],
@@ -195,6 +219,8 @@ def build_driver(
             modules_.append(make_node_module(node_specs or [], base))
         else:
             modules_.append(import_user_module(mod, base, by.get(mod)))
+    if not allow_module_overrides:
+        _refuse_redefined_functions(dict(zip(modules, modules_, strict=True)))
 
     dr = (
         driver.Builder()

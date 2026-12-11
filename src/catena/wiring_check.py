@@ -10,7 +10,9 @@ through a run:
   in the config (an error: the run cannot proceed);
 - **unused** — a loaded input that no node consumes (a warning: usually a
   suffix/alias typo, e.g. loading `temperature_daily` for a node that wants
-  `temperature_weekly`).
+  `temperature_weekly`);
+- **shadowed** — a loaded input with the name of a node the DAG computes (an
+  error: the run would use the node's value and ignore the input).
 
 It reads the graph structure only, so it needs no compute. `unbound_inputs`
 lists each unbound input with the nodes that consume it, resolving inputs and
@@ -50,16 +52,36 @@ def terminal_nodes(dr: driver.Driver) -> list[str]:
     )
 
 
+def shadowed_inputs(dr: driver.Driver, inputs: dict[str, Any]) -> list[str]:
+    """Return the loaded inputs that share a name with a computed node, sorted."""
+    return sorted(
+        name
+        for name in inputs
+        if name in dr.graph.nodes and not dr.graph.nodes[name].user_defined
+    )
+
+
+def shadowed_message(name: str) -> str:
+    """Return the sentence reporting that loaded input `name` is shadowed."""
+    return (
+        f"loaded input {name!r} has the name of a node the DAG computes, so the "
+        f"run would use that node's value and ignore the input"
+    )
+
+
 def unused_inputs(
     dr: driver.Driver, final_vars: list[str], inputs: dict[str, Any]
 ) -> list[str]:
-    """Return the loaded inputs no node upstream of `final_vars` consumes, sorted."""
+    """Return the loaded inputs no node upstream of `final_vars` consumes, sorted.
+
+    A shadowed input (`shadowed_inputs`) is not counted: its fault is the name.
+    """
     external = {
         node.name
         for node in dr.what_is_upstream_of(*final_vars)
         if node.is_external_input
     }
-    return sorted(set(inputs) - external)
+    return sorted(set(inputs) - external - set(shadowed_inputs(dr, inputs)))
 
 
 def unbound_inputs(
@@ -108,7 +130,8 @@ def check_wiring(
     Raises
     ------
     CatenaValueError
-        If a requested node is not in the DAG, if a required external input has
+        If a requested node is not in the DAG, if a loaded input has the name of
+        a computed node (shadowed), if a required external input has
         no loaded or config value (unbound), naming each one on its own line, or
         if Hamilton cannot otherwise plan the execution, e.g. a loaded value has
         the wrong type.
@@ -124,6 +147,9 @@ def check_wiring(
             f"the DAG cannot be executed: it does not define the requested "
             f"node(s) {unknown}"
         )
+    if shadowed := shadowed_inputs(dr, inputs):
+        lines = "\n".join(f"  {shadowed_message(name)}" for name in shadowed)
+        raise CatenaValueError(f"the DAG cannot be executed:\n{lines}")
     # Warn before raising, so an unbound input does not hide an unused one.
     if unused := unused_inputs(dr, final_vars, inputs):
         warnings.warn(
