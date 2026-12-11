@@ -22,6 +22,7 @@ an example of each.
 | `"contract_violation"` | `contracts` | A loaded input fails a declaration on it |
 | `"unknown_target"` | `plan` | A requested node is not in the DAG |
 | `"input_unbound"` | `plan` | A required input is not loaded or set in the config |
+| `"input_shadowed"` | `plan` | A loaded input has the name of a node the DAG computes |
 | `"plan_invalid"` | `plan` | Hamilton cannot otherwise plan the run, e.g. a bad type |
 | `"unused_input"` | `plan` | A loaded input no node consumes, reported as a finding |
 | `"output_not_writable"` | `outputs` | An `[outputs.*]` destination cannot be written |
@@ -48,6 +49,7 @@ type FaultKind = Literal[
     "contract_violation",
     "unknown_target",
     "input_unbound",
+    "input_shadowed",
     "plan_invalid",
     "unused_input",
     "output_not_writable",
@@ -69,8 +71,8 @@ class Fault:
         The fault in words, as the CLI prints it.
     node
         The variable a `contract_conflict` is on, the input a `contract_violation`
-        is about, the node an `unknown_target` names, the `input_unbound`, or
-        the `unused_input`.
+        is about, the node an `unknown_target` names, the `input_unbound`, the
+        `input_shadowed`, or the `unused_input`.
     source
         One end of a `contract_conflict`'s edge, e.g.
         `"output of partition_fluxes"`: the producer, where the edge has one.
@@ -95,12 +97,12 @@ class Fault:
         `["time", "y", "x"]`.
     hint
         What to do about a `contract_violation`, as worded in `message`, or
-        about an `input_unbound`.
+        about an `input_unbound` or `input_shadowed`.
     location
         Where in the config: the inputs an `input_check_failed` compared, e.g.
         `"[inputs.met], [inputs.soil]"`, or what made the request an
         `unknown_target` names, e.g. `"[outputs.*]"`, or `"[inputs.*]"` for an
-        `input_unbound`.
+        `input_unbound` or `input_shadowed`.
 
     Examples
     --------

@@ -36,6 +36,8 @@ from .specs import CacheSpec, ParsedConfig, SubsetSpec
 from .wiring_check import (
     WiringWarning,
     check_wiring,
+    shadowed_inputs,
+    shadowed_message,
     terminal_nodes,
     unbound_inputs,
     unbound_message,
@@ -579,6 +581,19 @@ def _plan_stage(
         )
         for name in unused_inputs(dr, targets, inputs)
     )
+    errors.extend(
+        Fault(
+            "input_shadowed",
+            shadowed_message(name),
+            node=name,
+            hint=(
+                f"load it under another name, with a labelled [inputs.<label>] "
+                f"section or a vars mapping, or rename the node {name!r}"
+            ),
+            location="[inputs.*]",
+        )
+        for name in shadowed_inputs(dr, inputs)
+    )
     unbound = unbound_inputs(dr, targets, inputs)
     errors.extend(
         Fault(
@@ -594,7 +609,7 @@ def _plan_stage(
         )
         for name, consumers in unbound.items()
     )
-    if not unbound:
+    if not unbound and not any(f.kind == "input_shadowed" for f in errors):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", WiringWarning)
             try:

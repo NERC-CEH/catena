@@ -134,6 +134,18 @@ print(fault("input_unbound"))
 
 **Fix:** add `precipitation` to the input section's `vars`.
 
+### `input_shadowed`
+
+A loaded input has the name of a node the DAG computes, so the run would use the node's value and ignore the input.
+Here the station's precipitation is loaded a second time as `snowfall`, to treat all of it as snow, but the model computes its own `snowfall`.
+
+```python exec="true" session="faults"
+print(fault("input_shadowed"))
+```
+
+**Fix:** drop `snowfall` from `vars`.
+An input cannot replace a value the DAG computes: load it under a name no node has, and use it in a `[[node]]`.
+
 ### `plan_invalid`
 
 Hamilton cannot plan the run for another reason, usually a value of the wrong type.
