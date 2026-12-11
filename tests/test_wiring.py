@@ -122,6 +122,13 @@ suffix = ""
         assert report.outputs["daily"]["scaled"].values.tolist() == [6.0, 6.0, 6.0]
 
 
+class TestUnknownTarget:
+    def test_unknown_target_is_a_catena_error(self, register):
+        dr = _consumer_module(register)
+        with pytest.raises(CatenaValueError, match=r"requested node\(s\) \['outt'\]"):
+            check_wiring(dr, ["out", "outt"], {"x": _da()})
+
+
 class TestUnused:
     def test_unused_input_warns(self, register):
         dr = _consumer_module(register)

@@ -108,15 +108,22 @@ def check_wiring(
     Raises
     ------
     CatenaValueError
-        If a required external input has no loaded or config value (unbound),
-        naming each one on its own line, or if Hamilton cannot otherwise plan the
-        execution, e.g. a loaded value has the wrong type.
+        If a requested node is not in the DAG, if a required external input has
+        no loaded or config value (unbound), naming each one on its own line, or
+        if Hamilton cannot otherwise plan the execution, e.g. a loaded value has
+        the wrong type.
 
     Warns
     -----
     WiringWarning
         If a loaded input is consumed by no node (unused).
     """
+    known = set(dr.graph.nodes)
+    if unknown := [var for var in final_vars if var not in known]:
+        raise CatenaValueError(
+            f"the DAG cannot be executed: it does not define the requested "
+            f"node(s) {unknown}"
+        )
     # Warn before raising, so an unbound input does not hide an unused one.
     if unused := unused_inputs(dr, final_vars, inputs):
         warnings.warn(

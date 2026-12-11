@@ -17,6 +17,8 @@ than an ImportError traceback.
 
 import sys
 
+from xarray_annotated import ContractError
+
 from ..errors import CatenaError
 
 __all__ = ["main"]
@@ -34,8 +36,10 @@ def main() -> None:
 
     A `CatenaError` is a condition catena anticipated and wrote a message for, so
     the message is all a user needs; the frames above it are catena's own call
-    stack. Every other exception propagates with its traceback, because that is a
-    bug and the frames are the point.
+    stack. So is a `ContractError`: data that failed a node's declared contract
+    while the pipeline ran, which the message names. Every other exception
+    propagates with its traceback, because that is a bug and the frames are the
+    point.
     """
     try:
         from .app import app
@@ -49,6 +53,6 @@ def main() -> None:
 
     try:
         app()
-    except CatenaError as exc:
+    except (CatenaError, ContractError) as exc:
         typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
         raise SystemExit(1) from exc

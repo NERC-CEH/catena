@@ -333,6 +333,17 @@ class TestFlatIOSections:
         parsed = Config.loads('[inputs]\npath = "a.nc"\n').parse()
         assert parsed.input_specs["inputs"].vars is None
 
+    def test_flat_input_takes_the_mapping_form_of_vars(self):
+        parsed = Config.loads('[inputs]\npath = "a.nc"\nvars = {t = "t2m"}\n').parse()
+        assert parsed.input_specs == {"inputs": IOSpec(path="a.nc", vars={"t": "t2m"})}
+
+    def test_mapping_vars_beside_a_labelled_section_still_mixes(self):
+        config = Config(
+            {"inputs": {"path": "a.nc", "vars": {"t": "t2m"}, "daily": {"path": "b"}}}
+        )
+        with pytest.raises(CatenaValueError, match=r"\[inputs\] mixes.*'path'"):
+            config.parse()
+
     def test_mixed_forms_rejected(self):
         config = Config({"inputs": {"path": "a.nc", "daily": {"path": "b.nc"}}})
         with pytest.raises(CatenaValueError, match=r"\[inputs\] mixes.*'path'"):

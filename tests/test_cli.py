@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
+from xarray_annotated import ContractError
 
 from catena._version import __version__
 from catena.cli import main
@@ -348,6 +349,17 @@ class TestErrorRendering:
         assert excinfo.value.code == 1
         captured = capsys.readouterr()
         assert "Error: something the user can fix" in captured.err
+        assert "Traceback" not in captured.err
+
+    def test_contract_error_prints_message_without_traceback(self, monkeypatch, capsys):
+        def _raise():
+            raise ContractError("[node] output 'return': a failed contract")
+
+        monkeypatch.setattr("catena.cli.app.app", _raise)
+        with pytest.raises(SystemExit):
+            main()
+        captured = capsys.readouterr()
+        assert "Error: [node] output 'return'" in captured.err
         assert "Traceback" not in captured.err
 
     def test_other_exceptions_propagate(self, monkeypatch):

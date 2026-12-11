@@ -7,6 +7,7 @@ from pathlib import Path
 from textwrap import dedent
 
 import pytest
+import xarray_annotated as xra
 from mcp import Client
 from mcp.types import CallToolResult, TextContent
 
@@ -267,7 +268,9 @@ class TestConfigs:
         assert "inputs.nc" in (workspace / "configs" / "good.toml").read_text()
 
 
-def _runnable(workspace: Path, name: str, expression: str | None = None) -> str:
+def _runnable(
+    workspace: Path, name: str, expression: str | None = None, units: str | None = None
+) -> str:
     """Write a config with an output, optionally computed by `expression`."""
     node = (
         dedent(
@@ -278,6 +281,7 @@ def _runnable(workspace: Path, name: str, expression: str | None = None) -> str:
             expression = "{expression}"
             """
         )
+        + (f'units = "{units}"\n' if units else "")
         if expression
         else ""
     )
@@ -401,6 +405,21 @@ class TestRunJob:
         assert run_job(workspace / "configs" / "missing.toml", job_dir) == 1
         error = json.loads((job_dir / "error.json").read_text())["error"]
         assert error.startswith("There is no config file")
+        assert "Traceback" not in error
+
+    def test_contract_error_writes_its_message(self, workspace, tmp_path):
+        job_dir = tmp_path / "job"
+        job_dir.mkdir()
+        path = _runnable(
+            workspace,
+            "unit.toml",
+            expression="temperature.assign_attrs(units='K')",
+            units="mm",
+        )
+        with xra.enabled(True):
+            assert run_job(workspace / path, job_dir) == 1
+        error = json.loads((job_dir / "error.json").read_text())["error"]
+        assert error.startswith("[derived] output 'return'")
         assert "Traceback" not in error
 
     def test_other_errors_carry_the_traceback(self, workspace, tmp_path):

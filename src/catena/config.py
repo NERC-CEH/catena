@@ -52,6 +52,10 @@ def _io_sections(kind: str, raw: Any) -> dict[str, dict]:
             f"[{kind}.<label>] for each of several, got {raw!r}."
         )
     labelled = [key for key, value in raw.items() if isinstance(value, dict)]
+    # The mapping form of `vars` is a table too, so in a flat section beside a
+    # `path` string it is a key, not a section labelled "vars".
+    if "vars" in labelled and isinstance(raw.get("path"), str):
+        labelled.remove("vars")
     if not labelled:
         return {kind: raw} if raw else {}
     flat = [key for key in raw if key not in labelled]
