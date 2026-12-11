@@ -66,6 +66,7 @@ nav = [
   { "Reference" = [
       "reference/configuration.md",
       "reference/data-formats.md",
+      "reference/faults.md",
       "reference/cli.md",
       "reference/python-api.md",
       { "Modules" = [

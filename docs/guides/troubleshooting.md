@@ -19,6 +19,8 @@ sudo dnf install graphviz     # Fedora
 
 ## Wiring and contracts
 
+Every kind of fault a dry run reports is shown, with an example and its fix, in [Dry-run faults](../reference/faults.md).
+
 ### "required input 'X' … is neither loaded nor set in the config"
 
 A node needs an input that nothing produces.

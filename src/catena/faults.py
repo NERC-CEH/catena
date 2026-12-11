@@ -7,7 +7,8 @@ so none of them needs to parse the message, and `Fault.to_dict` gives them as
 JSON-ready data.
 
 `kind` says what went wrong. It is public API: a kind is added only for a new way to
-fail, and never renamed or reused.
+fail, and never renamed or reused. The documentation's "Dry-run faults" page shows
+an example of each.
 
 | `kind` | Stage | Meaning |
 | --- | --- | --- |
@@ -34,6 +35,8 @@ facet can fail for.
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
+# Each kind needs an example in the fault gallery, docs/examples/snow/configs/,
+# shown on docs/reference/faults.md; tests/test_fault_gallery.py enforces both.
 type FaultKind = Literal[
     "config_invalid",
     "input_unreadable",

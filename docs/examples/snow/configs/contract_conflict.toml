@@ -1,0 +1,30 @@
+[snow]
+_import_path = "../snow.py"
+
+[inputs.station]
+path = "../data/station.nc"
+suffix = ""
+vars = ["precipitation"]
+
+[inputs.reanalysis]
+path = "../data/reanalysis.nc"
+suffix = ""
+vars = ["t2m"]
+
+[[node]]
+name = "air_temperature"
+inputs = ["t2m"]
+expression = "t2m - 273.15"
+units = "K"
+overwrite_units = true
+freq = "D"
+
+[outputs.daily]
+path = "../results/snow_daily.nc"
+suffix = ""
+vars = ["snow_water_equivalent", "melt"]
+
+[outputs.annual]
+path = "../results/snow_annual.nc"
+suffix = ""
+vars = ["peak_snow_water_equivalent"]

@@ -17,6 +17,7 @@ from catena_blocks import cli
 Paths are relative to the repository root, where the build runs.
 """
 
+import difflib
 import runpy
 import shlex
 import sys
@@ -31,6 +32,7 @@ from typer.testing import CliRunner
 from catena.cli.app import app
 
 GRAPH_EXAMPLE = Path("docs/guides/validate/graph_example").resolve()
+SNOW = Path("docs/examples/snow")
 
 
 def _invoke(args: list[str], returncode: int) -> str:
@@ -65,6 +67,32 @@ def png(path: str, alt: str) -> str:
 def make_data(recipe: str) -> None:
     """Write a recipe's synthetic input with its `make_data.write_inputs`."""
     runpy.run_path(f"recipes/{recipe}/make_data.py")["write_inputs"]()
+
+
+def snow_data() -> None:
+    """Write the snow example's synthetic input with its `make_data.write_inputs`."""
+    runpy.run_path(str(SNOW / "make_data.py"))["write_inputs"]()
+
+
+def fault(kind: str, *, returncode: int = 1) -> str:
+    """Show a fault gallery entry: its change to the reference config, as a diff,
+    then `catena run --dry-run` on it.
+    """
+    configs = SNOW / "configs"
+    reference = (configs / "reference.toml").read_text().splitlines()
+    broken = (configs / f"{kind}.toml").read_text().splitlines()
+    diff = [
+        line
+        for line in difflib.unified_diff(reference, broken, n=1, lineterm="")
+        if not line.startswith(("---", "+++", "@@"))
+    ]
+    command = f"run --dry-run {configs / kind}.toml"
+    return (
+        "```diff\n"
+        + "\n".join(diff)
+        + "\n```\n\n"
+        + cli(command, returncode=returncode)
+    )
 
 
 def graph_example(*options: str) -> str:

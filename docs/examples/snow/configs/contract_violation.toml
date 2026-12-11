@@ -1,0 +1,21 @@
+[snow]
+_import_path = "../snow.py"
+
+[inputs.station]
+path = "../data/station.nc"
+suffix = ""
+vars = ["precipitation"]
+
+[inputs.reanalysis]
+path = "../data/reanalysis.nc"
+vars = { air_temperature = "t2m" }
+
+[outputs.daily]
+path = "../results/snow_daily.nc"
+suffix = ""
+vars = ["snow_water_equivalent", "melt"]
+
+[outputs.annual]
+path = "../results/snow_annual.nc"
+suffix = ""
+vars = ["peak_snow_water_equivalent"]
