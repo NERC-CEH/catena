@@ -29,7 +29,7 @@ xarray-annotated's ADR 0001 already recommends this conversion "where the data e
 
 - The dry run checks a converted input's contracts (unit, frequency, dims) before compute, as for any other input.
 - Without `[blocking]`, a converted input is read in full when the run loads it, rather than when a node first needs it, as an unconverted one is; it is read in full either way.
-- `load_inputs` converts by default, so any caller gets converted inputs. The dry run and a blocked run load with `convert=False` and convert, or label, themselves, so the conversion is carried in two places.
+- `load_inputs` converts, so any caller gets converted inputs. The dry run and a blocked run call `open_inputs`, which checks the conversions without making them, and convert, or label, themselves, so the conversion is carried in two places. Two functions rather than a flag on one, so neither's result depends on an argument.
 - Conversion relies on the file's label, so a wrong label stays wrong (xarray-annotated ADR 0001).
 - A conversion between quantities of different kinds, such as a mass flux to a depth, still needs a `[[node]]` with `overwrite_units`, whose arithmetic no check can verify.
 - The dry run's hint for an input in a convertible unit now points at `units`.

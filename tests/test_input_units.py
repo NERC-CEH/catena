@@ -13,7 +13,13 @@ import xarray_annotated as xra
 from catena import DryRunError, dry_run, load_config, run
 from catena.config import Config
 from catena.errors import CatenaValueError
-from catena.io import InputConversionError, convert_inputs, input_units, load_inputs
+from catena.io import (
+    InputConversionError,
+    convert_inputs,
+    input_units,
+    load_inputs,
+    open_inputs,
+)
 
 MODULE = """\
 from typing import Annotated
@@ -98,20 +104,20 @@ class TestLoad:
         assert loaded.attrs["units"] == "degC"
         np.testing.assert_allclose(loaded.values, [0.0, 1.0, 2.0])
 
-    def test_convert_false_leaves_values_unread(self, workspace):
+    def test_open_inputs_leaves_values_unread(self, workspace):
         parsed = load_config(_config(workspace, '{ temperature = "degC" }'))
-        loaded = load_inputs(parsed.input_specs, convert=False)["temperature"]
+        loaded = open_inputs(parsed.input_specs)["temperature"]
         assert loaded.attrs["units"] == "K"
         assert not loaded.variable._in_memory
 
-    def test_convert_false_still_checks(self, workspace):
+    def test_open_inputs_still_checks(self, workspace):
         parsed = load_config(_config(workspace, '{ temperature = "mm" }'))
         with pytest.raises(InputConversionError, match="'temperature'"):
-            load_inputs(parsed.input_specs, convert=False)
+            open_inputs(parsed.input_specs)
 
     def test_a_dask_input_stays_lazy(self, workspace):
         parsed = load_config(_config(workspace, '{ temperature = "degC" }'))
-        raw = load_inputs(parsed.input_specs, convert=False)
+        raw = open_inputs(parsed.input_specs)
         chunked = {k: v.chunk({}) for k, v in raw.items()}
         converted = convert_inputs(chunked, input_units(parsed.input_specs))
         assert isinstance(converted["temperature"].data, dask.array.Array)

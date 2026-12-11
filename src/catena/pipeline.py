@@ -32,6 +32,7 @@ from .io import (
     get_outputs,
     input_units,
     load_inputs,
+    open_inputs,
     save_outputs,
 )
 from .specs import CacheSpec, ParsedConfig, SubsetSpec
@@ -198,8 +199,8 @@ def run(
 
     # A blocked run converts each block after slicing it, to bound memory.
     blocked = parsed.blocking_spec is not None
-    inputs = load_inputs(
-        parsed.input_specs, subset_spec=parsed.subset_spec, convert=not blocked
+    inputs = (open_inputs if blocked else load_inputs)(
+        parsed.input_specs, subset_spec=parsed.subset_spec
     )
     logger.info(
         "inputs loaded: %d variable(s) from %d source(s)",
@@ -416,9 +417,7 @@ def dry_run(
         # Unconverted, so no values are read; `_as_converted` labels them as the
         # run would see them.
         inputs = _as_converted(
-            load_inputs(
-                parsed.input_specs, subset_spec=parsed.subset_spec, convert=False
-            ),
+            open_inputs(parsed.input_specs, subset_spec=parsed.subset_spec),
             input_units(parsed.input_specs),
         )
     except InputConversionError as exc:

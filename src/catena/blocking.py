@@ -106,7 +106,7 @@ def execute_blocked(
         Blocking configuration (`block_size` and `dim`).
     units
         Inputs to convert, as `catena.io.input_units` gives them, for `inputs`
-        loaded with `convert=False`. Each block is converted after it is sliced,
+        opened with `catena.io.open_inputs`. Each block is converted after it is sliced,
         so no more than one block is converted at a time.
     """
     assert_dim_in_inputs(inputs, spec.dim, "blocking")
