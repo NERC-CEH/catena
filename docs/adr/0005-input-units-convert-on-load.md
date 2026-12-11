@@ -1,4 +1,4 @@
-# 2. An input section may convert units as it loads
+# 5. An input section may convert units as it loads
 
 - **Status:** accepted
 - **Date:** 2026-12-11
