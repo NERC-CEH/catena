@@ -1,11 +1,16 @@
 """Tests for catena.build — build_driver wiring."""
 
+import logging
+import sys
+import types
+
 import numpy as np
 import pytest
 import xarray as xr
 from hamilton import driver
+from xarray_annotated import ContractError
 
-from catena.build import build_driver
+from catena.build import build_driver, quiet_driver_errors
 from catena.config import Config, NodeSpec
 
 
@@ -150,3 +155,55 @@ class TestExactAlignment:
         with pytest.raises(xr.AlignmentError):
             dr.execute(["total"], inputs=self._arrays(1e-9))
         assert xr.get_options()["arithmetic_join"] == before
+
+
+class TestQuietHamiltonErrors:
+    """Hamilton's logs of a failed node, with and without `quiet_driver_errors`."""
+
+    @staticmethod
+    def _unquiet():
+        for name in ("hamilton.driver", "hamilton.execution.graph_functions"):
+            logger = logging.getLogger(name)
+            for f in list(logger.filters):
+                logger.removeFilter(f)
+
+    @pytest.fixture(autouse=True)
+    def loud(self):
+        """Start and end each test with Hamilton's own logging, whatever ran before."""
+        self._unquiet()
+        yield
+        self._unquiet()
+
+    @pytest.fixture
+    def quiet(self, loud):
+        quiet_driver_errors()
+
+    @staticmethod
+    def _failing(exc: Exception, monkeypatch) -> driver.Driver:
+        module = types.ModuleType("quiet_hamilton_nodes")
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+
+        def broken() -> xr.DataArray:
+            raise exc
+
+        broken.__module__ = module.__name__
+        module.broken = broken  # type: ignore[attr-defined]
+        return driver.Builder().with_modules(module).build()
+
+    def _logged(self, caplog, monkeypatch, exc: Exception) -> str:
+        with caplog.at_level(logging.ERROR), pytest.raises(type(exc)):
+            self._failing(exc, monkeypatch).execute(["broken"])
+        return caplog.text
+
+    def test_hamilton_reports_by_default(self, caplog, monkeypatch):
+        text = self._logged(caplog, monkeypatch, ContractError("bad data"))
+        assert "Need help with Hamilton?" in text
+        assert "encountered an error" in text
+
+    def test_a_contract_error_is_left_to_the_caller(self, caplog, monkeypatch, quiet):
+        assert self._logged(caplog, monkeypatch, ContractError("bad data")) == ""
+
+    def test_a_bug_keeps_the_failing_node(self, caplog, monkeypatch, quiet):
+        text = self._logged(caplog, monkeypatch, TypeError("a bug"))
+        assert "encountered an error" in text
+        assert "Need help with Hamilton?" not in text

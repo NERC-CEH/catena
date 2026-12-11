@@ -24,6 +24,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from xarray_annotated import ContractError
+
 from ..errors import CatenaError, CatenaValueError
 
 JOBS_DIR = Path(".catena-mcp") / "jobs"
@@ -172,7 +174,7 @@ def run_job(config: Path, job_dir: Path) -> int:
         data["outputs"] = [
             describe_dataset(output.path).to_dict() for output in report.written
         ]
-    except CatenaError as exc:
+    except (CatenaError, ContractError) as exc:
         _write_json(job_dir / "error.json", {"error": str(exc)})
         return 1
     except Exception as exc:

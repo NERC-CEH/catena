@@ -14,6 +14,7 @@ from typing import Annotated
 
 import typer
 
+from ..build import quiet_driver_errors
 from ..errors import CatenaValueError
 from ..pipeline import DryRunError, DryRunReport, RunReport
 from ..pipeline import dry_run as _dry_run
@@ -127,6 +128,7 @@ def _echo_progress_as_it_happens() -> None:
     if not any(isinstance(h, _EchoHandler) for h in logger.handlers):
         logger.addHandler(_EchoHandler())
     logger.setLevel(logging.INFO)
+    quiet_driver_errors()
 
 
 def _echo_run(report: RunReport) -> None:
