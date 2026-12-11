@@ -1,5 +1,6 @@
 """Tests for catena.nodegen — runtime-generated Hamilton modules."""
 
+import inspect
 import sys
 import types
 
@@ -8,6 +9,7 @@ import pytest
 import xarray as xr
 import xarray_annotated as xra
 
+from catena import nodegen
 from catena.config import NodeSpec
 from catena.errors import CatenaValueError
 from catena.nodegen import _build_fn_code, _node_namespace, make_node_module
@@ -40,6 +42,18 @@ def _fn_spec(name, inputs, import_path, function):
         import_path=import_path,
         function=function,
     )
+
+
+def test_wrappers_copy_annotations():
+    # From 3.14 `functools.wraps` alone drops the return hint Hamilton needs, so
+    # every wrapper goes through `nodegen._wraps`; CI on 3.12 and 3.13 cannot see it.
+    source = inspect.getsource(nodegen)
+    assert source.count("functools.wraps(") == 1, (
+        "wrap with _wraps(fn), not functools.wraps(fn)"
+    )
+    # An expression with units goes through every wrapper.
+    fn = make_node_module([_expr_spec("f", ["a"], "a", units="K")]).f
+    assert "return" in fn.__annotations__
 
 
 class TestBuildFnCode:
