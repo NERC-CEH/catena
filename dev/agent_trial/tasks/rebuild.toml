@@ -1,5 +1,5 @@
 # Rebuild the flux recipe's pipeline from its node module and data alone.
-recipe = "flux_pipeline"
+source = "recipes/flux_pipeline"
 copy = ["nodes.py"]
 reference = "config.toml"
 outputs = ["annual_gpp", "annual_nee", "annual_reco", "gpp_weekly", "bias", "rmse"]

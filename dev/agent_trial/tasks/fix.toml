@@ -1,5 +1,5 @@
 # Diagnose and fix the flux recipe's broken config, shipped without its comments.
-recipe = "flux_pipeline"
+source = "recipes/flux_pipeline"
 copy = ["nodes.py", "broken.toml"]
 strip_comments = ["broken.toml"]
 reference = "config.toml"
