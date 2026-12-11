@@ -80,9 +80,10 @@ units = { air_temperature = "degC" }   # t2m is in K
 ```
 
 Each key is a node name of the section, and each value the unit to convert it to, which you write yourself: catena never converts an input to whatever its consumer declares.
-The conversion uses `xarray_annotated.units.convert` on a single dask chunk of the variable, so it reads no values until a node computes it, and it runs whether or not contract checks are switched on.
+The conversion uses `xarray_annotated.units.convert`, as the run loads its inputs (under [`[blocking]`](#blocking), block by block), and runs whether or not contract checks are switched on.
+Like any arithmetic on the data, it reads the values, unless the input is dask-backed.
 
-A dry run checks each conversion before anything computes, and reports one that cannot be made, because the file gives no unit or no conversion relates the two, as [`input_conversion_failed`](faults.md#input_conversion_failed).
+A dry run checks each conversion from the units alone, reading no values, and reports one that cannot be made, because the file gives no unit or no conversion relates the two, as [`input_conversion_failed`](faults.md#input_conversion_failed).
 Where two quantities really are the same but differ in kind, such as a precipitation mass flux and a depth per day, compute the value in a [`[[node]]`](#nodes) with `overwrite_units = true` instead.
 
 ### A single input file

@@ -8,11 +8,12 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+import xarray_annotated as xra
 
 from catena import DryRunError, dry_run, load_config, run
 from catena.config import Config
 from catena.errors import CatenaValueError
-from catena.io import InputConversionError, load_inputs
+from catena.io import InputConversionError, convert_inputs, input_units, load_inputs
 
 MODULE = """\
 from typing import Annotated
@@ -90,12 +91,31 @@ class TestParse:
 
 
 class TestLoad:
-    def test_converts_lazily(self, workspace):
+    def test_converts_on_load(self, workspace):
         parsed = load_config(_config(workspace, '{ temperature = "degC" }'))
         loaded = load_inputs(parsed.input_specs)["temperature"]
-        assert isinstance(loaded.data, dask.array.Array)
+        assert isinstance(loaded.data, np.ndarray)
         assert loaded.attrs["units"] == "degC"
         np.testing.assert_allclose(loaded.values, [0.0, 1.0, 2.0])
+
+    def test_convert_false_leaves_values_unread(self, workspace):
+        parsed = load_config(_config(workspace, '{ temperature = "degC" }'))
+        loaded = load_inputs(parsed.input_specs, convert=False)["temperature"]
+        assert loaded.attrs["units"] == "K"
+        assert not loaded.variable._in_memory
+
+    def test_convert_false_still_checks(self, workspace):
+        parsed = load_config(_config(workspace, '{ temperature = "mm" }'))
+        with pytest.raises(InputConversionError, match="'temperature'"):
+            load_inputs(parsed.input_specs, convert=False)
+
+    def test_a_dask_input_stays_lazy(self, workspace):
+        parsed = load_config(_config(workspace, '{ temperature = "degC" }'))
+        raw = load_inputs(parsed.input_specs, convert=False)
+        chunked = {k: v.chunk({}) for k, v in raw.items()}
+        converted = convert_inputs(chunked, input_units(parsed.input_specs))
+        assert isinstance(converted["temperature"].data, dask.array.Array)
+        np.testing.assert_allclose(converted["temperature"].values, [0.0, 1.0, 2.0])
 
     def test_names_a_node_the_section_does_not_load(self, workspace):
         parsed = load_config(_config(workspace, '{ t2m = "degC" }'))
@@ -127,6 +147,29 @@ class TestPipeline:
             report.outputs["outputs"]["doubled"].values, [0.0, 2.0, 4.0]
         )
 
+    def test_dry_run_converts_nothing(self, workspace, monkeypatch):
+        def refuse(*args, **kwargs):
+            raise AssertionError("the dry run converted an input")
+
+        monkeypatch.setattr("catena.io.convert_inputs", refuse)
+        dry_run(_config(workspace, '{ temperature = "degC" }'))
+
+    def test_dry_run_checks_the_converted_unit(self, workspace):
+        with xra.enabled(True):
+            dry_run(_config(workspace, '{ temperature = "degC" }'))
+            with pytest.raises(DryRunError):
+                dry_run(_config(workspace, '{ temperature = "K" }'))
+
+    def test_a_blocked_run_converts_each_block(self, workspace):
+        config = _config(workspace, '{ temperature = "degC" }')
+        config.write_text(
+            config.read_text() + '\n[blocking]\ndim = "time"\nblock_size = 1\n'
+        )
+        report = run(config)
+        np.testing.assert_allclose(
+            report.outputs["outputs"]["doubled"].values, [0.0, 2.0, 4.0]
+        )
+
     def test_dry_run_reports_input_conversion_failed(self, workspace):
         config = _config(workspace, '{ temperature = "mm" }')
         with pytest.raises(DryRunError) as exc:
@@ -136,8 +179,6 @@ class TestPipeline:
 
 
 def test_conversion_does_not_depend_on_checks_being_enabled(workspace):
-    import xarray_annotated as xra
-
     parsed = load_config(_config(workspace, '{ temperature = "degC" }'))
     for enabled in (True, False):
         with xra.enabled(enabled):

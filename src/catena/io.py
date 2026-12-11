@@ -176,34 +176,72 @@ class InputConversionError(CatenaValueError):
     """Raised (by `load_inputs`) when an input cannot be converted to its `units`."""
 
 
-def _convert_on_load(
+def _conversion_error(
+    exc: Exception, da: xr.DataArray, unit: str, node: str, where: str, path: str
+) -> InputConversionError:
+    """Build the `InputConversionError` for `exc`, raised converting `da` to `unit`."""
+    notes = getattr(exc, "__notes__", [])
+    detail = " ".join(" ".join([str(exc), *notes]).split())
+    message = (
+        f"{where} cannot convert {node!r} (variable {da.name!r} in {path}) to "
+        f"{unit!r}: {detail.rstrip('.')}."
+    )
+    if isinstance(exc, TypeError):
+        message += (
+            f" No unit conversion relates the two. If they are the same "
+            f"quantity, drop {node!r} from 'units' and compute it in a "
+            f"[[node]], with an expression giving the value in {unit!r}, "
+            f"units = {unit!r} and overwrite_units = true."
+        )
+    return InputConversionError(message)
+
+
+def _check_convertible(
     da: xr.DataArray, unit: str, node: str, where: str, path: str
-) -> xr.DataArray:
-    """Convert `da` to `unit`, lazily: as one dask chunk, so no values are read."""
+) -> None:
+    """Raise unless `da` can convert to `unit`, judging from its label alone.
+
+    The same conversion runs on a stand-in holding only the label, so this reports
+    exactly what converting `da` would, without reading its values.
+    """
     import xarray_annotated as xra
 
+    attrs = {"units": da.attrs["units"]} if "units" in da.attrs else {}
     try:
-        return xra.units.convert(da.chunk({}), unit)
+        xra.units.convert(xr.DataArray(1.0, attrs=attrs, name=da.name), unit)
     except (ValueError, TypeError) as exc:
-        notes = getattr(exc, "__notes__", [])
-        detail = " ".join(" ".join([str(exc), *notes]).split())
-        message = (
-            f"{where} cannot convert {node!r} (variable {da.name!r} in {path}) to "
-            f"{unit!r}: {detail.rstrip('.')}."
-        )
-        if isinstance(exc, TypeError):
-            message += (
-                f" No unit conversion relates the two. If they are the same "
-                f"quantity, drop {node!r} from 'units' and compute it in a "
-                f"[[node]], with an expression giving the value in {unit!r}, "
-                f"units = {unit!r} and overwrite_units = true."
-            )
-        raise InputConversionError(message) from exc
+        raise _conversion_error(exc, da, unit, node, where, path) from exc
+
+
+def input_units(input_specs: dict[str, IOSpec]) -> dict[str, str]:
+    """Map each input node an `[inputs.*]` section converts to its target unit."""
+    return {
+        node: unit
+        for spec in input_specs.values()
+        for node, unit in (spec.units or {}).items()
+    }
+
+
+def convert_inputs(inputs: dict[str, Any], units: dict[str, str]) -> dict[str, Any]:
+    """Return `inputs` with each node `units` names converted to its unit.
+
+    `xarray_annotated.units.convert` reads a plain array's values, as any
+    arithmetic on it would, and leaves a dask-backed one lazy. `load_inputs` has
+    already checked that every conversion can be made.
+    """
+    import xarray_annotated as xra
+
+    return {
+        node: xra.units.convert(da, units[node]) if node in units else da
+        for node, da in inputs.items()
+    }
 
 
 def load_inputs(
     input_specs: dict[str, IOSpec],
     subset_spec: SubsetSpec | None = None,
+    *,
+    convert: bool = True,
 ) -> dict[str, xr.DataArray]:
     """Load all configured inputs and return them as a flat dict of named DataArrays.
 
@@ -217,10 +255,10 @@ def load_inputs(
     reporting the section, the file, and every missing name at once.
 
     A section's `units` converts each node it names to that unit as it loads,
-    with `xarray_annotated.units.convert`. The variable becomes a single dask
-    chunk first, so the conversion reads no values until a node computes it. A
-    variable whose unit is missing, or cannot convert, raises
-    `InputConversionError`.
+    with `xarray_annotated.units.convert` (see `convert_inputs`). Each conversion
+    is first checked from the variable's unit alone, so one whose unit is
+    missing, or cannot convert, raises `InputConversionError` before any values
+    are read.
 
     Inputs keep the dimensions and coordinates they have in their files; nothing
     is reshaped. To check that inputs share a grid, configure the `coords_equal`
@@ -234,6 +272,10 @@ def load_inputs(
     subset_spec:
         If provided, slice every input file carrying its `dim` to the specified
         range. Typically `parsed_config.subset_spec`.
+    convert:
+        If false, check each conversion but return the inputs unconverted, for a
+        caller that converts later with `convert_inputs`, such as one working
+        through the data block by block.
     """
     inputs: dict[str, xr.DataArray] = {}
     raw_datasets = load_raw_datasets(input_specs)
@@ -271,10 +313,10 @@ def load_inputs(
                 )
             da = ds[file_var]
             if node_name in units:
-                da = _convert_on_load(da, units[node_name], node_name, where, spec.path)
+                _check_convertible(da, units[node_name], node_name, where, spec.path)
             inputs[node_name] = da
 
-    return inputs
+    return convert_inputs(inputs, input_units(input_specs)) if convert else inputs
 
 
 def assert_dim_in_inputs(inputs: dict[str, Any], dim: str, section: str) -> None:
