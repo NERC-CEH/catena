@@ -205,9 +205,10 @@ class ResampleSpec:
     `source` and `target` (TOML `from` / `to`) are **node-name suffixes**, not
     frequencies: `from = "daily"` reads `{var}_daily`, `to = "weekly"` writes
     `{var}_weekly`, and nothing is inferred from either (see `catena.io.load_inputs`
-    on inert labels). `from = ""` reads the bare name `{var}`; `to` must not be
-    empty. `freq` alone says what happens to the time axis, and is each output's
-    declared frequency.
+    on inert labels). An empty suffix means the bare name `{var}`, so
+    `from = "hourly"`, `to = ""` feeds `{var}` to the nodes that consume it. The
+    two must differ. `freq` alone says what happens to the time axis, and is each
+    output's declared frequency.
 
     `contract` holds the rest of each output's declared contract (`units`,
     `dims`, `dtype`, `coords`, `overwrite_units`), as on a `NodeSpec`, each
@@ -246,11 +247,11 @@ class ResampleSpec:
                 f"{where}: Unsupported aggfunc '{self.aggfunc}'. "
                 f"Supported: {sorted(_VALID_AGGFUNCS)}"
             )
-        if self.target == "":
+        if self.target == self.source:
             raise CatenaValueError(
-                f"{where} has to = '', which would write each result over its own "
-                f"source name. Give 'to' a suffix, e.g. to = 'weekly' writes "
-                f"'{{var}}_weekly'."
+                f"{where} has from = to = {self.target!r}, which would write each "
+                f"result over its own source name. Give them different suffixes, "
+                f"e.g. to = 'weekly' writes '{{var}}_weekly'."
             )
 
         from xarray_annotated.temporal import Freq, assert_valid_freq
@@ -283,8 +284,8 @@ class ResampleSpec:
         """Desugar into one `[[node]]` entry fanned out over `vars`.
 
         Each variable `v` becomes a node `{v}_{target}` applying
-        `catena.transforms.resample` to `{v}_{source}`, or to `{v}` when
-        `source` is empty. The node declares the resample's `freq` as its output
+        `catena.transforms.resample` to `{v}_{source}`, where an empty suffix
+        means the bare name `{v}`. The node declares the resample's `freq` as its output
         frequency, so a fat-fingered `W-WED` is caught when the driver is built,
         together with whatever else the spec declares for `v`.
         """
@@ -292,7 +293,7 @@ class ResampleSpec:
         return {
             **self.contract,
             "for_each": self.vars,
-            "name": f"{{var}}_{self.target}",
+            "name": f"{{var}}_{self.target}" if self.target else "{var}",
             "inputs": [src],
             "expression": (
                 f"__transforms.resample({src}, freq={self.freq!r}, "

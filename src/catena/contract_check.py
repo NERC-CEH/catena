@@ -266,22 +266,78 @@ def input_contract_violations(dr: driver.Driver, inputs: dict[str, Any]) -> list
                 ) from exc
             for violation in violations:
                 found.setdefault(violation.message, (violation, []))[1].append(who)
+        converts = any(v.kind == "unit_different" for v, _ in found.values())
         for violation, consumers in found.values():
             record = violation.to_dict()
+            message, hint = violation.message, violation.hint
+            config_hint = _config_hint(name, violation.kind, record, converts)
+            if config_hint is not None:
+                if hint and message.endswith(hint):
+                    message = message.removesuffix(hint).rstrip()
+                if not message.endswith("."):
+                    message += "."
+                message, hint = f"{message} {config_hint}", config_hint
             faults.append(
                 Fault(
                     "contract_violation",
-                    violation.message,
+                    message,
                     node=name,
                     target=f"input of {', '.join(dict.fromkeys(consumers))}",
                     facet=violation.facet,
                     reason=violation.kind,
                     expected=record["declared"],
                     found=record["found"],
-                    hint=violation.hint,
+                    hint=hint,
                 )
             )
     return faults
+
+
+def _config_hint(
+    name: str, kind: str | None, record: dict[str, Any], converts: bool
+) -> str | None:
+    """How a config fixes a loaded input that fails `kind`, or `None` if unknown.
+
+    A loaded input is fixed in the config that loads it, so this replaces the
+    xarray-annotated hint, which is worded for a caller holding the array.
+    `converts` says the same input also needs a unit conversion.
+    """
+    raw = f"{name}_raw"
+    rename = (
+        f"load the file variable under another node name, such as "
+        f'vars = {{ {raw} = "<file variable>" }}, and add a [[node]] with '
+        f"name = '{name}', inputs = ['{raw}']"
+    )
+    if kind == "unit_different":
+        unit = record["declared"]["unit"]
+        return (
+            f"If converting is correct for this quantity, convert it in the config: "
+            f"{rename}, expression = \"xra.units.convert({raw}, '{unit}')\" and "
+            f"units = '{unit}'."
+        )
+    if kind == "unit_incompatible":
+        unit = record["declared"]["unit"]
+        return (
+            f"No unit conversion relates the two, so compute it in the config: "
+            f"{rename}, an expression giving the value in '{unit}', units = "
+            f"'{unit}' and overwrite_units = true. No check can verify that "
+            f"arithmetic, so state any constant it uses."
+        )
+    if kind == "freq_mismatch":
+        freq = record["declared"]["freq"]
+        then = (
+            f"to = 'resampled' and freq = '{freq}', then convert "
+            f"'{name}_resampled' to '{name}' in a [[node]]"
+            if converts
+            else f"to = '' and freq = '{freq}'"
+        )
+        return (
+            f"Aggregate it in the config: load the file in a section labelled "
+            f"[inputs.raw], making the node '{raw}', and add a [[resample]] with "
+            f"vars = ['{name}'], from = 'raw', {then}. Use aggfunc = 'mean' for a "
+            f"rate or a state, and 'sum' for an amount per period."
+        )
+    return None
 
 
 def check_input_contracts(dr: driver.Driver, inputs: dict[str, Any]) -> None:

@@ -20,33 +20,48 @@ import sys
 import tempfile
 import time
 import tomllib
+import warnings
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from catena import DryRunError, dry_run, load_config
+import xarray as xr
+import xarray_annotated as xra
+
+from catena import DryRunError, dry_run, load_config, run
 from catena.io import var_mapping
 
 HERE = Path(__file__).resolve().parent
 TASKS = HERE / "tasks"
 RUNS = HERE / "runs"
-RECIPES = HERE.parents[1] / "recipes"
+REPO = HERE.parents[1]
 ANSWER = "agent.toml"
 TIMEOUT = 30 * 60
 
 
 @dataclass(frozen=True)
 class Task:
-    """A task: the files a workspace starts with, the prompt, and the answer key."""
+    """A task: the files a workspace starts with, the prompt, and the answer key.
+
+    `source` is a directory of the repository holding the task's files and a
+    `make_data.py`; `data` keeps only the named files of those it writes, so one
+    source can serve several tasks. `reference` is a config under `source`, run
+    from the same place in a fresh workspace to give the outputs to compare.
+    """
 
     name: str
-    recipe: str
+    source: str
     copy: list[str]
     prompt: str
     outputs: list[str]
     reference: str | None = None
+    data: list[str] | None = None
     strip_comments: list[str] = field(default_factory=list)
+
+    @property
+    def source_dir(self) -> Path:
+        return REPO / self.source
 
     @classmethod
     def load(cls, name: str) -> "Task":
@@ -56,22 +71,24 @@ class Task:
 
 
 def build_workspace(task: Task, workspace: Path) -> None:
-    """Copy the task's recipe files into `workspace` and generate its data."""
-    recipe = RECIPES / task.recipe
+    """Copy the task's files into `workspace` and generate its data."""
+    source = task.source_dir
     workspace.mkdir(parents=True, exist_ok=True)
     for name in task.copy:
-        text = (recipe / name).read_text()
+        text = (source / name).read_text()
         if name in task.strip_comments:
             text = _strip_comments(text)
         (workspace / name).write_text(text)
     spec = importlib.util.spec_from_file_location(
-        f"{task.recipe}_make_data", recipe / "make_data.py"
+        f"{source.name}_make_data", source / "make_data.py"
     )
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.write_inputs(workspace / "data")
+    for path in module.write_inputs(workspace / "data"):
+        if task.data is not None and Path(path).name not in task.data:
+            Path(path).unlink()
 
 
 def _strip_comments(text: str) -> str:
@@ -131,6 +148,8 @@ class Grade:
     faults: list[str] = field(default_factory=list)
     outputs_missing: list[str] = field(default_factory=list)
     reference_mismatches: dict[str, Any] = field(default_factory=dict)
+    run_error: str | None = None
+    output_mismatches: dict[str, str] = field(default_factory=dict)
 
     @property
     def valid(self) -> bool:
@@ -139,8 +158,13 @@ class Grade:
 
     @property
     def matches_reference(self) -> bool:
-        """It also binds every input the reference binds, to the same file variable."""
+        """It also loads every file variable the reference loads."""
         return self.valid and not self.reference_mismatches
+
+    @property
+    def outputs_correct(self) -> bool:
+        """It runs, and every output the task asks for equals the reference's."""
+        return self.valid and self.run_error is None and not self.output_mismatches
 
 
 def grade(task: Task, workspace: Path) -> Grade:
@@ -169,35 +193,95 @@ def grade(task: Task, workspace: Path) -> Grade:
         for node in var_mapping(label, spec)
     }
     result.outputs_missing = sorted(set(task.outputs) - written)
-    if task.reference is not None:
-        result.reference_mismatches = _binding_mismatches(
-            _bindings(load_config(RECIPES / task.recipe / task.reference)),
-            _bindings(parsed),
-        )
+    if task.reference is None:
+        return result
+    result.reference_mismatches = _binding_mismatches(
+        _bindings(load_config(task.source_dir / task.reference)), _bindings(parsed)
+    )
+    if result.outputs_missing:
+        return result
+    with tempfile.TemporaryDirectory(prefix="catena-grade-") as tmp:
+        copy = Path(tmp) / "agent"
+        shutil.copytree(workspace, copy, ignore=shutil.ignore_patterns("results"))
+        try:
+            agent = _run_outputs(copy / ANSWER)
+        except Exception as exc:
+            result.run_error = f"{type(exc).__name__}: {exc}"
+            return result
+        expected = _run_outputs(_reference_workspace(task, Path(tmp) / "reference"))
+    result.output_mismatches = _output_mismatches(
+        {name: expected[name] for name in task.outputs}, agent
+    )
     return result
 
 
-def _bindings(parsed: Any) -> dict[str, tuple[str, str]]:
-    """Map each input node to the file name and variable it is loaded from."""
+def _reference_workspace(task: Task, root: Path) -> Path:
+    """Build a fresh workspace with the reference config in it; return its path."""
+    assert task.reference is not None
+    build_workspace(task, root)
+    config = root / task.reference
+    config.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(task.source_dir / task.reference, config)
+    return config
+
+
+def _run_outputs(config: Path) -> dict[str, xr.DataArray]:
+    """Run `config` with contracts enforced, and return every variable it wrote."""
+    with xra.enabled(True), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        report = run(config)
     return {
-        node: (Path(spec.path).name, file_var)
+        str(name): da.load()
+        for ds in report.outputs.values()
+        for name, da in ds.data_vars.items()
+    }
+
+
+def _output_mismatches(
+    expected: dict[str, xr.DataArray], agent: dict[str, xr.DataArray]
+) -> dict[str, str]:
+    """Each expected output the agent's run did not reproduce, and how it differs."""
+    mismatches = {}
+    for name, want in expected.items():
+        if name not in agent:
+            mismatches[name] = f"not written; the run wrote {sorted(agent)}"
+            continue
+        try:
+            xr.testing.assert_allclose(
+                agent[name].reset_coords(drop=True).drop_attrs(),
+                want.reset_coords(drop=True).drop_attrs(),
+            )
+        except AssertionError as exc:
+            mismatches[name] = str(exc).splitlines()[0]
+    return mismatches
+
+
+def _bindings(parsed: Any) -> set[tuple[str, str]]:
+    """The file name and variable of each input the config loads.
+
+    Node names are left out: an agent may load a variable under any name and
+    rename it in a `[[node]]`.
+    """
+    return {
+        (Path(spec.path).name, file_var)
         for label, spec in parsed.input_specs.items()
-        for node, file_var in var_mapping(label, spec).items()
+        for file_var in var_mapping(label, spec).values()
     }
 
 
 def _binding_mismatches(
-    reference: dict[str, tuple[str, str]], agent: dict[str, tuple[str, str]]
+    reference: set[tuple[str, str]], agent: set[tuple[str, str]]
 ) -> dict[str, Any]:
-    """Each reference input the agent binds differently, or not at all."""
-    return {
-        node: {
-            "reference": list(want),
-            "agent": list(agent[node]) if node in agent else None,
+    """The file variables the reference loads and the agent does not.
+
+    Those the agent loads besides are listed too, but alone are no mismatch.
+    """
+    if missing := reference - agent:
+        return {
+            "missing": [list(v) for v in sorted(missing)],
+            "extra": [list(v) for v in sorted(agent - reference)],
         }
-        for node, want in sorted(reference.items())
-        if agent.get(node) != want
-    }
+    return {}
 
 
 def summarise_transcript(path: Path) -> dict[str, Any]:
@@ -257,6 +341,7 @@ def run_once(task: Task, model: str) -> Path:
         "wall_s": round(time.monotonic() - started, 1),
         "valid": result.valid,
         "matches_reference": result.matches_reference,
+        "outputs_correct": result.outputs_correct,
         "grade": asdict(result),
         "transcript": summarise_transcript(run_dir / "transcript.jsonl"),
     }
@@ -272,6 +357,7 @@ def _cmd_run(args: argparse.Namespace) -> None:
         print(
             f"{run_dir.name}: valid={record['valid']} "
             f"matches_reference={record['matches_reference']} "
+            f"outputs_correct={record['outputs_correct']} "
             f"tools={len(record['transcript']['tool_calls'])}"
         )
 
@@ -282,20 +368,28 @@ def _cmd_grade(args: argparse.Namespace) -> None:
     print(
         json.dumps(
             asdict(result)
-            | {"valid": result.valid, "matches_reference": result.matches_reference},
+            | {
+                "valid": result.valid,
+                "matches_reference": result.matches_reference,
+                "outputs_correct": result.outputs_correct,
+            },
             indent=2,
         )
     )
 
 
 def _cmd_summary(args: argparse.Namespace) -> None:
-    print("| run | valid | matches reference | tool calls | turns | cost (USD) |")
-    print("| --- | --- | --- | --- | --- | --- |")
+    print(
+        "| run | valid | matches reference | outputs correct | tool calls | turns "
+        "| cost (USD) |"
+    )
+    print("| --- | --- | --- | --- | --- | --- | --- |")
     for path in sorted(RUNS.glob("*/run.json")):
         r = json.loads(path.read_text())
         t = r["transcript"]
         print(
             f"| {path.parent.name} | {r['valid']} | {r['matches_reference']} | "
+            f"{r.get('outputs_correct', '-')} | "
             f"{len(t['tool_calls'])} | {t['turns']} | {t['cost_usd']} |"
         )
 

@@ -10,12 +10,19 @@ uv run python dev/agent_trial/trial.py summary
 
 ## Tasks
 
-Each `tasks/<name>.toml` names a recipe, the files the workspace starts with, the prompt, the outputs the config must write, and a reference config.
+Each `tasks/<name>.toml` names a source directory, the files the workspace starts with, which of the data files its `make_data.py` writes to keep, the prompt, the outputs the config must write, and a reference config.
 
 | Task | The agent must |
 | --- | --- |
 | `rebuild` | write the flux recipe's pipeline from its node module and data alone |
 | `fix` | diagnose and fix `broken.toml`, shipped without the comments that explain it |
+| `snow-station` | run the snow model on station data that fits its contracts as it is |
+| `snow-reanalysis` | the same, on reanalysis data in kelvin and kg m-2 s-1 |
+| `snow-hourly` | the same, on hourly data, with precipitation as a rate |
+| `snow-distractor` | the same, where `temperature` is soil temperature and the air temperature is `tas` |
+
+The `snow-*` tasks share one prompt, which does not describe the data, and differ only in the files the workspace holds.
+Their references in `docs/examples/snow/choice/` all compute the same outputs, since every file holds the station's weather in another form.
 
 ## Runs
 
@@ -23,13 +30,15 @@ Each run builds a workspace in a temporary directory outside any repository, so 
 `claude` runs with `--tools ""`, so the MCP tools are the only tools it has, and `--setting-sources project`, so your own instructions stay out.
 The workspace, transcript and grade are then copied to `runs/<run>/`, which git ignores.
 
-A run is graded on two counts:
+A run is graded on three counts:
 
 - **valid**: `agent.toml` passes a dry run and writes every output the task asks for.
-- **matches reference**: it also loads every input the reference config loads, from the same file variable.
+- **matches reference**: it also loads every file variable the reference config loads, under whatever node name.
+- **outputs correct**: it also runs, in a copy of the workspace, and every output it writes equals the reference's.
 
 A config can be valid and still not match: in `fix`, declaring the faked satellite series in the right units passes the dry run, but the real fix reads `sat_gpp` from `satellite.nc`.
 Contracts catch inconsistent declarations, not a wrong choice that happens to be consistent.
+Likewise a config can match and still be wrong: in `snow-reanalysis`, converting `tp` with `* 3600` binds the right variable, passes the dry run, and feeds the model precipitation 24 times too small.
 
 ## Recording a demo
 

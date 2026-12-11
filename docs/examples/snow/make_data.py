@@ -6,8 +6,15 @@ Writes, under `data/` beside this file:
   (mm d-1) and wind speed (m s-1) at two sites, an upland one and a valley one;
 - `station_2024.nc`: the same variables for the following year;
 - `reanalysis.nc`: the same two winters as a reanalysis product delivers them,
-  temperature `t2m` in kelvin and precipitation `tp` as a mass flux.
+  temperature `t2m` in kelvin and precipitation `tp` as a mass flux;
+- `hourly.nc`: the same two winters hourly, temperature with a daily cycle about
+  the station's daily mean, and precipitation as a rate in mm h-1;
+- `met.nc` and `gauge.nc`: the same two winters split across two files, air
+  temperature as `tas` in one, and precipitation beside a soil temperature
+  called `temperature` in the other.
 
+Every file but `station_2024.nc` holds the station's weather, in another form, so
+a correct pipeline on any of them computes the same snowpack.
 The series are deterministic, so the example's outputs are reproducible.
 """
 
@@ -61,6 +68,53 @@ def _weather(start: str, end: str, seed: int) -> xr.Dataset:
     )
 
 
+def _hourly(daily: xr.Dataset, seed: int) -> xr.Dataset:
+    """`daily` spread over the hours of each day, keeping each day's mean and total.
+
+    Temperature swings about the daily mean, warmest at 15:00; a cosine sampled
+    at whole hours sums to zero over a day, so the daily mean is unchanged.
+    Each wet day's rain falls at a constant rate over a random stretch of hours.
+    """
+    rng = np.random.default_rng(seed)
+    days, sites = daily.sizes["time"], daily.sizes["site"]
+    hour = np.arange(24)
+    cycle = 4.0 * np.cos(2 * np.pi * (hour - 15) / 24)
+    tair = daily.air_temperature.values[:, None, :] + cycle[None, :, None]
+    start = rng.integers(0, 24, (days, sites))
+    length = rng.integers(2, 13, (days, sites))
+    offset = (hour[None, :, None] - start[:, None, :]) % 24
+    raining = offset < length[:, None, :]
+    rate = daily.precipitation.values / length
+    precipitation = np.where(raining, rate[:, None, :], 0.0)
+    time = (daily.time.values[:, None] + hour * np.timedelta64(1, "h")).ravel()
+    dims = ("time", "site")
+    return xr.Dataset(
+        {
+            "air_temperature": (
+                dims,
+                tair.reshape(days * 24, sites),
+                {"units": "degC", "long_name": "air temperature"},
+            ),
+            "precipitation": (
+                dims,
+                precipitation.reshape(days * 24, sites),
+                {"units": "mm h-1", "long_name": "precipitation rate"},
+            ),
+        },
+        coords={"time": time, "site": daily.site.values},
+    )
+
+
+def _soil_temperature(daily: xr.Dataset) -> xr.DataArray:
+    """Soil temperature at 10 cm: the air's seasonal cycle, damped and lagged."""
+    smooth = daily.air_temperature.rolling(time=30, min_periods=1).mean()
+    return (
+        (7.0 + 0.4 * (smooth - 4.0))
+        .round(2)
+        .assign_attrs(units="degC", long_name="soil temperature at 10 cm depth")
+    )
+
+
 def write_inputs(data_dir: Path = DATA_DIR) -> list[Path]:
     """Write the example's data files, returning their paths."""
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -81,11 +135,28 @@ def write_inputs(data_dir: Path = DATA_DIR) -> list[Path]:
         },
         coords=station.coords,
     )
+    met = xr.Dataset(
+        {
+            "tas": station.air_temperature.assign_attrs(
+                long_name="near-surface air temperature, daily mean"
+            ),
+            "wind_speed": station.wind_speed,
+        }
+    )
+    gauge = xr.Dataset(
+        {
+            "precipitation": station.precipitation,
+            "temperature": _soil_temperature(station),
+        }
+    )
     paths = []
     for name, ds in [
         ("station", station),
         ("station_2024", later),
         ("reanalysis", reanalysis),
+        ("hourly", _hourly(station, SEED + 2)),
+        ("met", met),
+        ("gauge", gauge),
     ]:
         path = data_dir / f"{name}.nc"
         ds.to_netcdf(path)

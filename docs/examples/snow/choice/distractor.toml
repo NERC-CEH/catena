@@ -1,0 +1,22 @@
+# Level 4: `temperature` in gauge.nc is soil temperature; the air temperature
+# is `tas` in met.nc. Only the long names tell them apart.
+[snow]
+_import_path = "../snow.py"
+
+[inputs.met]
+path = "../data/met.nc"
+vars = { air_temperature = "tas" }
+
+[inputs.gauge]
+path = "../data/gauge.nc"
+vars = { precipitation = "precipitation" }
+
+[outputs.daily]
+path = "../results/snow_daily.nc"
+suffix = ""
+vars = ["snow_water_equivalent", "melt"]
+
+[outputs.annual]
+path = "../results/snow_annual.nc"
+suffix = ""
+vars = ["peak_snow_water_equivalent"]

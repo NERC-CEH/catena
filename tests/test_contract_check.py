@@ -21,6 +21,7 @@ from catena.contract_check import (
     check_dag_contracts,
     check_input_contracts,
     dag_contract_conflicts,
+    input_contract_violations,
 )
 from catena.errors import CatenaValueError
 
@@ -833,9 +834,10 @@ class TestSchemaInputCheck:
             return x
 
         dr = _build(register("sci_named_once", consumer))
-        with xra.enabled(True), pytest.raises(CatenaValueError) as exc:
-            check_input_contracts(dr, {"x": _DAILY})
-        assert str(exc.value).count("'x'") == 1
+        with xra.enabled(True):
+            (fault,) = input_contract_violations(dr, {"x": _DAILY})
+        assert fault.hint is not None
+        assert fault.message.removesuffix(fault.hint).count("'x'") == 1
 
 
 def _percent():
@@ -990,3 +992,51 @@ class TestSubdagNodes:
         down = register("sd_down2", _consumer("K", name="down2", in_name="x"))
         with xra.enabled(True):
             check_dag_contracts(self._dr(register, prods, down))
+
+
+class TestInputViolationHints:
+    """A loaded input's fault says how to fix it in the config."""
+
+    @staticmethod
+    def _faults(register, name, unit=None, freq=None, value=_DAILY):
+        marks = [m for m in (unit and xra.Unit(unit), freq and xra.Freq(freq)) if m]
+
+        def consumer(x: Annotated[xr.DataArray, *marks]) -> xr.DataArray:
+            return x
+
+        dr = _build(register(name, consumer))
+        with xra.enabled(True):
+            return {f.reason: f for f in input_contract_violations(dr, {"x": value})}
+
+    def test_a_convertible_unit_points_at_a_converting_node(self, register):
+        fault = self._faults(register, "hint_convert", unit="hPa")["unit_different"]
+        assert fault.hint is not None
+        assert "xra.units.convert(x_raw, 'hPa')" in fault.hint
+        assert "[[node]]" in fault.hint
+        assert fault.message.endswith(fault.hint)
+        assert "pass xra.units.convert(da" not in fault.message
+
+    def test_an_incompatible_unit_points_at_a_computing_node(self, register):
+        fault = self._faults(register, "hint_compute", unit="kg")["unit_incompatible"]
+        assert fault.hint is not None
+        assert "overwrite_units = true" in fault.hint
+        assert fault.message.endswith(f". {fault.hint}")
+
+    def test_a_frequency_points_at_a_resample_to_the_bare_name(self, register):
+        fault = self._faults(register, "hint_resample", freq="7D")["freq_mismatch"]
+        assert fault.hint is not None
+        assert "[[resample]]" in fault.hint
+        assert "to = '' and freq = '7D'" in fault.hint
+
+    def test_a_frequency_and_a_unit_resample_then_convert(self, register):
+        faults = self._faults(register, "hint_both", unit="hPa", freq="7D")
+        hint = faults["freq_mismatch"].hint
+        assert hint is not None
+        assert "to = 'resampled'" in hint
+        assert "convert 'x_resampled' to 'x'" in hint
+
+    def test_other_kinds_keep_their_hint(self, register):
+        fault = self._faults(
+            register, "hint_kept", unit="Pa", value=_DAILY.drop_attrs()
+        )["unit_missing"]
+        assert "[[node]]" not in fault.message

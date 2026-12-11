@@ -1,0 +1,16 @@
+# Run the snow model on the level's data, which the prompt does not describe.
+# The prompt is the same in every snow-* task; keep it so.
+source = "docs/examples/snow"
+copy = ["snow.py"]
+data = ["met.nc", "gauge.nc"]
+reference = "choice/distractor.toml"
+outputs = ["snow_water_equivalent", "melt", "peak_snow_water_equivalent"]
+prompt = """
+This workspace holds a degree-day snow model, `snow.py`, and weather data for \
+two sites. Using only the catena tools, write a pipeline config to `agent.toml` \
+that runs the model on the data, writing the daily snow water equivalent and \
+melt to `results/snow_daily.nc` and the annual peak snow water equivalent to \
+`results/snow_annual.nc`. The config must pass validation, and the pipeline \
+must run. When you are done, say which data variable you bound to each model \
+input and why.
+"""
