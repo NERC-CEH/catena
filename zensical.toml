@@ -38,6 +38,7 @@ nav = [
       { "Write configs" = [
           "guides/configs/write-a-config.md",
           "guides/configs/inline-nodes-and-fan-out.md",
+          "guides/configs/adapt-data-to-a-model.md",
       ]},
       { "Validate" = [
           "guides/validate/visualise-the-graph.md",

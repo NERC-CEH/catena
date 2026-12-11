@@ -1,0 +1,18 @@
+# Level 4, first try: the station config pointed at the gauge file, whose
+# `temperature` is soil temperature. It passes the dry run.
+[snow]
+_import_path = "../snow.py"
+
+[inputs]
+path = "../data/gauge.nc"
+vars = { air_temperature = "temperature", precipitation = "precipitation" }
+
+[outputs.daily]
+path = "../results/snow_daily.nc"
+suffix = ""
+vars = ["snow_water_equivalent", "melt"]
+
+[outputs.annual]
+path = "../results/snow_annual.nc"
+suffix = ""
+vars = ["peak_snow_water_equivalent"]

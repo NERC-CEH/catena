@@ -1,0 +1,28 @@
+# Level 2, wrong: a day taken as 3600 s. It passes the dry run.
+[snow]
+_import_path = "../snow.py"
+
+[inputs.reanalysis]
+path = "../data/reanalysis.nc"
+vars = { air_temperature = "t2m", tp = "tp" }
+units = { air_temperature = "degC" }
+
+# A mass flux of water is not a depth, so no unit conversion applies: 1 kg of
+# water over 1 m2 is 1 mm deep, taking water's density as 1000 kg m-3, and a
+# day is 86400 s.
+[[node]]
+name = "precipitation"
+inputs = ["tp"]
+expression = "tp * 3600"
+units = "mm d-1"
+overwrite_units = true
+
+[outputs.daily]
+path = "../results/snow_daily.nc"
+suffix = ""
+vars = ["snow_water_equivalent", "melt"]
+
+[outputs.annual]
+path = "../results/snow_annual.nc"
+suffix = ""
+vars = ["peak_snow_water_equivalent"]

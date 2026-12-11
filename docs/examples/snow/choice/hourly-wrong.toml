@@ -1,0 +1,26 @@
+# Level 3, wrong: rates summed over the day. It passes the dry run.
+[snow]
+_import_path = "../snow.py"
+
+[inputs.hourly]
+path = "../data/hourly.nc"
+vars = ["air_temperature", "precipitation"]
+units = { precipitation_hourly = "mm d-1" }
+
+# Both are rates, so a day's value is the mean over its hours.
+[[resample]]
+vars = ["air_temperature", "precipitation"]
+from = "hourly"
+to = ""
+freq = "D"
+aggfunc = "sum"
+
+[outputs.daily]
+path = "../results/snow_daily.nc"
+suffix = ""
+vars = ["snow_water_equivalent", "melt"]
+
+[outputs.annual]
+path = "../results/snow_annual.nc"
+suffix = ""
+vars = ["peak_snow_water_equivalent"]
