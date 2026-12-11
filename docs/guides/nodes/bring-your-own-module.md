@@ -23,6 +23,9 @@ A function called `soil_moisture_daily` produces a node called `soil_moisture_da
 Node names must be unique across the pipeline.
 Input nodes are named `{var}{suffix}`; see [Configuration › Inputs](../../reference/configuration.md#inputs).
 
+A node returns plain arrays labelled with their units.
+A function may compute with pint, but it must call `xarray_annotated.units.dequantify` on a quantified array before returning it: a node whose result holds a pint quantity, directly or as an item of a returned list, tuple, `dict` or dataclass, raises a `CatenaValueError` naming it.
+
 ## 1. Write the module
 
 ```python
