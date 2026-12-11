@@ -71,3 +71,39 @@ Declaring `units` without `overwrite_units` fails when the node runs, since the 
 
 A resample returns a regular axis, with NaN in the empty bins, for `mean` and `sum` alike.
 Two Januaries of daily values at `freq = "1ME"` give 13 bins, 11 of them NaN, and those pass the node's declared `Freq("1ME")`.
+
+## Relating two kinds of quantity with pint
+
+Some conversions need a physical constant, not only a unit conversion.
+A precipitation mass flux in `kg m-2 s-1` becomes a depth per day in `mm d-1` only through the density of water, so no unit conversion relates the two and `xra.units.convert` refuses them.
+
+The plain way is the arithmetic, with the label replaced:
+
+```toml
+[[node]]
+name = "precipitation"
+inputs = ["tp"]
+expression = "tp * 86400"  # 1 kg m-2 of water is 1 mm deep
+units = "mm d-1"
+overwrite_units = true
+```
+
+That is correct, but nothing checks it: `overwrite_units` relabels without looking at the values, so `tp * 3600` would pass every check as well.
+
+Alternatively, state the density and let pint work out the unit:
+
+```toml
+[[node]]
+name = "precipitation"
+inputs = ["tp"]
+expression = "xra.units.convert(xra.units.quantify(tp) / xra.units.get_registry()('1000 kg m-3'), 'mm d-1')"
+units = "mm d-1"
+```
+
+`xra.units.quantify` turns `tp` into a pint array, dividing by the density gives a depth per time, and `xra.units.convert` puts it in `mm d-1`.
+There is no `overwrite_units`, because the result's unit is the one pint computed, and the node's declared `units` checks it.
+Leave out the density and `convert` raises when the node runs, since `kg m-2 s-1` still cannot become `mm d-1`.
+
+The node hands the next one a plain array labelled `mm d-1`, so pint stays inside the expression.
+Keep the `convert` at the end.
+A result left in the unit pint computed, here `m s-1`, fails the declared `units`: catena never converts a result to its declared unit for you, since that would also hide a wrong calculation, such as a rate summed over a week and still labelled per day.
