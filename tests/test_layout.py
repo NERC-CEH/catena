@@ -58,6 +58,27 @@ def _module_sources() -> dict[str, str]:
     return sources
 
 
+def _imports(text: str, package: str) -> bool:
+    """Whether a source file imports `package` or anything inside it.
+
+    Only import statements count, so a module may name the package in a string,
+    a comment or an identifier.
+    """
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Import) and any(
+            a.name.split(".")[0] == package for a in node.names
+        ):
+            return True
+        if (
+            isinstance(node, ast.ImportFrom)
+            and not node.level
+            and node.module
+            and node.module.split(".")[0] == package
+        ):
+            return True
+    return False
+
+
 class TestSubpackagesAreOptionalExtras:
     """A subpackage exists only when its contents are behind an install extra."""
 
@@ -126,14 +147,14 @@ class TestHamiltonIsConfinedToTheDagModules:
         offenders = [
             name
             for name, text in _module_sources().items()
-            if name not in HAMILTON_IMPORTERS and "hamilton" in text
+            if name not in HAMILTON_IMPORTERS and _imports(text, "hamilton")
         ]
         assert not offenders, offenders
 
     @pytest.mark.parametrize("name", sorted(HAMILTON_IMPORTERS))
     def test_every_listed_module_actually_imports_hamilton(self, name):
         """A stale entry would license an import nobody meant to allow."""
-        assert "hamilton" in _module_sources()[name]
+        assert _imports(_module_sources()[name], "hamilton")
 
 
 class TestTyperIsConfinedToTheCli:
@@ -149,7 +170,7 @@ class TestTyperIsConfinedToTheCli:
             name
             for name, text in _module_sources().items()
             if not (name.startswith("catena.cli") or name.endswith(".cli"))
-            and "import typer" in text
+            and _imports(text, "typer")
         ]
         assert not offenders, offenders
 
@@ -170,28 +191,11 @@ class TestMcpIsConfinedToItsSubpackage:
     extra with an install hint.
     """
 
-    @staticmethod
-    def _imports_mcp(text: str) -> bool:
-        tree = ast.parse(text)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import) and any(
-                a.name.split(".")[0] == "mcp" for a in node.names
-            ):
-                return True
-            if (
-                isinstance(node, ast.ImportFrom)
-                and not node.level
-                and node.module
-                and node.module.split(".")[0] == "mcp"
-            ):
-                return True
-        return False
-
     def test_no_module_outside_catena_mcp_imports_mcp(self):
         offenders = [
             name
             for name, text in _module_sources().items()
-            if self._imports_mcp(text)
+            if _imports(text, "mcp")
             and name != "catena.mcp"
             and not name.startswith("catena.mcp.")
         ]

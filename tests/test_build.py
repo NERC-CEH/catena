@@ -10,7 +10,7 @@ import xarray as xr
 from hamilton import driver
 from xarray_annotated import ContractError
 
-from catena.build import build_driver, quiet_driver_errors
+from catena.build import build_driver, quiet_hamilton_errors
 from catena.config import Config, NodeSpec
 
 
@@ -158,7 +158,7 @@ class TestExactAlignment:
 
 
 class TestQuietHamiltonErrors:
-    """Hamilton's logs of a failed node, with and without `quiet_driver_errors`."""
+    """Hamilton's logs of a failed node, with and without `quiet_hamilton_errors`."""
 
     @staticmethod
     def _unquiet():
@@ -176,7 +176,7 @@ class TestQuietHamiltonErrors:
 
     @pytest.fixture
     def quiet(self, loud):
-        quiet_driver_errors()
+        quiet_hamilton_errors()
 
     @staticmethod
     def _failing(exc: Exception, monkeypatch) -> driver.Driver:
