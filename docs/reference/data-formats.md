@@ -37,6 +37,7 @@ Inputs keep the dimensions and coordinates they have in their files: catena does
 A gridded input arrives as `(time, y, x)`, or whatever its spatial dimensions are called, and a table of sites as `(time, site)`.
 
 Nodes run under xarray's `arithmetic_join="exact"`, so arithmetic between arrays whose shared coordinates differ, such as two grids offset by rounding error, raises `xarray.AlignmentError` naming the dimension instead of silently intersecting them.
+In a `[[node]]` expression it arrives as a `CatenaValueError` naming the node, with the `AlignmentError` as its cause.
 A node that wants the intersection aligns its operands explicitly, with `xr.align(a, b, join="inner")`.
 The error comes when the node runs; declare [`crs_equal` and `coords_equal`](configuration.md#validation) on the spatial coordinates to report a mismatched grid before anything runs.
 

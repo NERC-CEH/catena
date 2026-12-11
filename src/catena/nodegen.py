@@ -136,6 +136,8 @@ def _decorate(fn: Any, spec: NodeSpec) -> Any:
     # A declared unit/dims/dtype/coords/freq makes the node a typed producer: validated
     # at runtime and read by the build-time check. Without any, the node is unchecked.
     fn.__annotations__["return"] = spec.return_hint()
+    if spec.expression is not None:
+        fn = _report_expression_errors(fn, spec)
     if spec.units is not None:
         fn = xra.stamp_output_units(overwrite=spec.overwrite_units)(fn)
     # Dequantify after the checks, which read the unit a quantified result holds.
@@ -155,6 +157,31 @@ def _dequantify_output(fn: Any) -> Any:
     # From 3.14 `functools.wraps` copies `__annotate__`, not `__annotations__`, so
     # the return hint `_decorate` writes into `__annotations__` would be lost.
     wrapper.__annotations__ = dict(fn.__annotations__)
+    return wrapper
+
+
+def _report_expression_errors(fn: Any, spec: NodeSpec) -> Any:
+    """Raise an exception from the node's expression as a `CatenaValueError`.
+
+    The expression is config, so the message names the node and the expression,
+    and the frames add nothing to them. The original exception is chained as the
+    cause. A `ContractError` is left alone, as it already names what failed.
+    """
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return fn(*args, **kwargs)
+        except xra.ContractError:
+            raise
+        except Exception as exc:
+            notes = getattr(exc, "__notes__", [])
+            detail = " ".join(" ".join([str(exc), *notes]).split())
+            raise CatenaValueError(
+                f"[[node]] '{spec.name}': its expression {spec.expression!r} raised "
+                f"{type(exc).__name__}: {detail}"
+            ) from exc
+
     return wrapper
 
 

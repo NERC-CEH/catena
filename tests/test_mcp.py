@@ -425,11 +425,39 @@ class TestRunJob:
     def test_other_errors_carry_the_traceback(self, workspace, tmp_path):
         job_dir = tmp_path / "job"
         job_dir.mkdir()
-        path = _runnable(workspace, "fail.toml", expression="1 / 0 + temperature")
-        assert run_job(workspace / path, job_dir) == 1
+        (workspace / "models" / "broken.py").write_text(
+            "def broken(temperature):\n    return 1 / 0\n"
+        )
+        (workspace / "configs" / "fail.toml").write_text(
+            (workspace / "configs" / "good.toml").read_text()
+            + dedent(
+                """\
+                [[node]]
+                name = "derived"
+                inputs = ["temperature"]
+                _import_path = "../models/broken.py"
+                function = "broken"
+
+                [outputs]
+                path = "results/fail.nc"
+                vars = ["derived"]
+                """
+            )
+        )
+        assert run_job(workspace / "configs" / "fail.toml", job_dir) == 1
         error = json.loads((job_dir / "error.json").read_text())["error"]
         assert error.startswith("ZeroDivisionError")
         assert "Traceback" in error
+
+    def test_an_expression_error_writes_its_message(self, workspace, tmp_path):
+        job_dir = tmp_path / "job"
+        job_dir.mkdir()
+        path = _runnable(workspace, "expr.toml", expression="1 / 0 + temperature")
+        assert run_job(workspace / path, job_dir) == 1
+        error = json.loads((job_dir / "error.json").read_text())["error"]
+        assert error.startswith("[[node]] 'derived': its expression")
+        assert "ZeroDivisionError: division by zero" in error
+        assert "Traceback" not in error
 
 
 class TestMain:
