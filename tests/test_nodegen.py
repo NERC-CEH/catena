@@ -277,3 +277,25 @@ def test_expression_syntax_error_names_the_node():
     spec = NodeSpec.from_config({"name": "bad", "inputs": ["t"], "expression": "t +"})
     with pytest.raises(CatenaValueError, match=r"\[\[node\]\] 'bad' expression 't \+'"):
         make_node_module([spec])
+
+
+class TestExpressionErrors:
+    """An exception from a `[[node]]` expression names the node and expression."""
+
+    def test_names_the_node_and_chains_the_cause(self):
+        mod = make_node_module([_expr_spec("f", ["a"], "a / 0 + undefined_name")])
+        with pytest.raises(CatenaValueError, match=r"^\[\[node\]\] 'f': .*NameError"):
+            mod.f(xr.DataArray([1.0]))
+
+    def test_a_contract_error_is_left_alone(self):
+        expression = "xra.units.check_units(a, 'Pa', 'a')"
+        mod = make_node_module([_expr_spec("f", ["a"], expression)])
+        with xra.enabled(True), pytest.raises(xra.ContractError):
+            mod.f(xr.DataArray([1.0], attrs={"units": "K"}))
+
+    def test_a_function_node_keeps_its_exception(self, tmp_path):
+        (tmp_path / "broken.py").write_text("def broken(a):\n    return 1 / 0\n")
+        spec = _fn_spec("f", ["a"], "broken.py", "broken")
+        mod = make_node_module([spec], base=tmp_path)
+        with pytest.raises(ZeroDivisionError):
+            mod.f(xr.DataArray([1.0]))

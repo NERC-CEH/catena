@@ -3,8 +3,9 @@
 Nodes in a driver built here run under xarray's `arithmetic_join="exact"`:
 arithmetic between arrays whose shared coordinates differ raises
 `xarray.AlignmentError` naming the dimension, rather than silently intersecting
-them. A node that wants an inner join aligns its operands explicitly, with
-`xr.align(a, b, join="inner")`.
+them. Raised in a `[[node]]` expression, it is the cause of a `CatenaValueError`
+naming the node. A node that wants an inner join aligns its operands explicitly,
+with `xr.align(a, b, join="inner")`.
 
 An application that prints catena's errors itself can call
 `quiet_driver_errors` to stop Hamilton logging the same failures again.
@@ -21,17 +22,17 @@ from hamilton.lifecycle import GraphExecutionHook
 from hamilton.settings import ENABLE_POWER_USER_MODE
 from xarray_annotated import ContractError
 
-from .errors import CatenaValueError
+from .errors import CatenaError, CatenaValueError
 from .importing import import_user_module
 from .specs import CacheSpec, NodeSpec, ParsedConfig, RegisteredModule
 
 
 class _QuietHamilton(logging.Filter):
-    """Drop Hamilton's report of a failed contract, and its support banner."""
+    """Drop Hamilton's report of an error catena explains, and its support banner."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         exc = record.exc_info[1] if record.exc_info else None
-        if isinstance(exc, ContractError):
+        if isinstance(exc, (ContractError, CatenaError)):
             return False
         return record.msg is not driver.SLACK_ERROR_MESSAGE
 
@@ -41,9 +42,9 @@ def quiet_driver_errors() -> None:
 
     When a node raises, Hamilton logs the node with its inputs and traceback, then
     an invitation to its support channel. This drops the first for a
-    `ContractError`, whose message names the node, and the second always. Other
-    failures keep Hamilton's report, since it names the node a bug is in. Calling
-    it again has no further effect.
+    `ContractError` or a `CatenaError`, whose message names the node, and the
+    second always. Other failures keep Hamilton's report, since it names the node
+    a bug is in. Calling it again has no further effect.
     """
     for name in (driver.__name__, "hamilton.execution.graph_functions"):
         hamilton = logging.getLogger(name)

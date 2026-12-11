@@ -12,6 +12,7 @@ from xarray_annotated import ContractError
 
 from catena.build import build_driver, quiet_driver_errors
 from catena.config import Config, NodeSpec
+from catena.errors import CatenaValueError
 
 
 class TestBuildDriverReturnType:
@@ -135,8 +136,11 @@ class TestExactAlignment:
         return {"a": a, "b": a.assign_coords(y=a.y + offset)}
 
     def test_mismatched_coordinates_raise(self, dr):
-        with pytest.raises(xr.AlignmentError, match="'y'"):
+        with pytest.raises(
+            CatenaValueError, match=r"'total'.*AlignmentError.*'y'"
+        ) as e:
             dr.execute(["total"], inputs=self._arrays(1e-9))
+        assert isinstance(e.value.__cause__, xr.AlignmentError)
 
     def test_matching_coordinates_run(self, dr):
         result = dr.execute(["total"], inputs=self._arrays(0.0))
@@ -152,7 +156,7 @@ class TestExactAlignment:
 
     def test_option_is_restored_after_a_failed_run(self, dr):
         before = xr.get_options()["arithmetic_join"]
-        with pytest.raises(xr.AlignmentError):
+        with pytest.raises(CatenaValueError):
             dr.execute(["total"], inputs=self._arrays(1e-9))
         assert xr.get_options()["arithmetic_join"] == before
 
