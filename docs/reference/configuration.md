@@ -207,9 +207,9 @@ aggfunc = "mean"
 
 | Key | Description |
 |-----|-------------|
-| `vars` | **Required.** Variables to resample; each `{v}_{from}` → `{v}_{to}`, or `{v}` → `{v}_{to}` when `from = ""`. |
+| `vars` | **Required.** Variables to resample; each `{v}_{from}` → `{v}_{to}`, where an empty suffix is the bare name `{v}`. |
 | `from` | **Required.** Node-name suffix to read from; `""` reads the bare name. |
-| `to` | **Required.** Node-name suffix to write to; must not be empty. |
+| `to` | **Required.** Node-name suffix to write to; `""` writes the bare name, so `from = "hourly"`, `to = ""` feeds each `{v}` to the nodes that consume it. Must differ from `from`. |
 | `freq` | **Required.** Target frequency: a pandas offset alias (`"7D"`, `"1ME"`, `"W-SUN"`), validated at parse time. A calendar step such as `"month"` is refused, as it does not say where to stamp the result. |
 | `aggfunc` | Aggregation: `mean` (default), `sum`, `max`, `min`, `first`, `last`. |
 | `units`, `dims`, `dtype`, `coords` | Each node's declared output contract, as on a `[[node]]`: one value for every variable, or a table keyed by variable. Optional; an undeclared facet is not checked. |

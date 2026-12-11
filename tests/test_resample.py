@@ -236,13 +236,23 @@ class TestResampleSpecValidation:
                 {"vars": ["x"], "from": "daily", "to": "weekly", "freq": "banana"}
             )
 
-    def test_empty_to_raises(self):
+    @pytest.mark.parametrize("suffix", ["", "daily"])
+    def test_from_equal_to_raises(self, suffix):
         from catena.config import ResampleSpec
 
-        with pytest.raises(CatenaValueError, match="to = ''"):
+        with pytest.raises(CatenaValueError, match=f"from = to = '{suffix}'"):
             ResampleSpec.from_config(
-                {"vars": ["x"], "from": "daily", "to": "", "freq": "7D"}
+                {"vars": ["x"], "from": suffix, "to": suffix, "freq": "7D"}
             )
+
+    def test_empty_to_writes_the_bare_name(self):
+        from catena.config import ResampleSpec
+
+        spec = ResampleSpec.from_config(
+            {"vars": ["x"], "from": "hourly", "to": "", "freq": "D"}
+        )
+        entry = spec.node_entry()
+        assert (entry["name"], entry["inputs"]) == ("{var}", ["{var}_hourly"])
 
 
 def _labelled(units: str) -> xr.DataArray:
