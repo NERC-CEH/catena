@@ -249,6 +249,27 @@ class TestNodeUnits:
         with xra.enabled(True), pytest.raises(xra.ContractError, match="'Pa'"):
             mod.f(xr.DataArray([100.0], attrs={"units": "Pa"}))
 
+    def test_pint_relates_kinds_of_quantity_without_overwriting(self):
+        # The density example in docs/guides/nodes/resampling-and-units.md.
+        expression = (
+            "xra.units.convert(xra.units.quantify(tp)"
+            " / xra.units.get_registry()('1000 kg m-3'), 'mm d-1')"
+        )
+        mod = make_node_module([_expr_spec("f", ["tp"], expression, units="mm d-1")])
+        with xra.enabled(True):
+            out = mod.f(xr.DataArray([1e-5], attrs={"units": "kg m-2 s-1"}))
+        assert isinstance(out.data, np.ndarray)
+        assert out.values.tolist() == pytest.approx([0.864])
+
+    def test_pint_refuses_a_forgotten_density(self):
+        expression = "xra.units.convert(xra.units.quantify(tp), 'mm d-1')"
+        mod = make_node_module([_expr_spec("f", ["tp"], expression, units="mm d-1")])
+        with (
+            xra.enabled(True),
+            pytest.raises((TypeError, ValueError), match="millimeter / day"),
+        ):
+            mod.f(xr.DataArray([1e-5], attrs={"units": "kg m-2 s-1"}))
+
     def test_expression_states_a_changed_unit(self):
         expression = "(a * 0.01).assign_attrs(units='hPa')"
         mod = make_node_module([_expr_spec("f", ["a"], expression, units="hPa")])
