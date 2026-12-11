@@ -138,17 +138,12 @@ def _decorate(fn: Any, spec: NodeSpec) -> Any:
     fn.__annotations__["return"] = spec.return_hint()
     if spec.units is not None:
         fn = xra.stamp_output_units(overwrite=spec.overwrite_units)(fn)
-    return _plain_result(xra.check_annotations(fn))
+    # Dequantify after the checks, which read the unit a quantified result holds.
+    return _dequantify_output(xra.check_annotations(fn))
 
 
-def _plain_result(fn: Any) -> Any:
-    """Return a quantified result as a plain array labelled with its unit.
-
-    An expression may compute with pint, but the nodes downstream expect plain
-    arrays: a quantified one reaches them with no `units` attribute, and arithmetic
-    written for plain arrays can give a different answer on it. This runs after the
-    checks, which read the unit a quantified result holds.
-    """
+def _dequantify_output(fn: Any) -> Any:
+    """Make a `DataArray` a node returns plain, labelled with its unit."""
 
     @functools.wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
@@ -157,6 +152,9 @@ def _plain_result(fn: Any) -> Any:
             return xra.units.dequantify(result)
         return result
 
+    # From 3.14 `functools.wraps` copies `__annotate__`, not `__annotations__`, so
+    # the return hint `_decorate` writes into `__annotations__` would be lost.
+    wrapper.__annotations__ = dict(fn.__annotations__)
     return wrapper
 
 
