@@ -144,19 +144,32 @@ def _decorate(fn: Any, spec: NodeSpec) -> Any:
     return _dequantify_output(xra.check_annotations(fn))
 
 
+def _wraps(fn: Any) -> Any:
+    """`functools.wraps`, also copying `fn.__annotations__`.
+
+    From 3.14 `functools.wraps` copies `__annotate__`, not `__annotations__`, so the
+    return hint `_decorate` writes into `__annotations__` would be lost, and Hamilton
+    would refuse the node. Every wrapper in this module uses this.
+    """
+
+    def decorate(wrapper: Any) -> Any:
+        wrapper = functools.wraps(fn)(wrapper)
+        wrapper.__annotations__ = dict(fn.__annotations__)
+        return wrapper
+
+    return decorate
+
+
 def _dequantify_output(fn: Any) -> Any:
     """Make a `DataArray` a node returns plain, labelled with its unit."""
 
-    @functools.wraps(fn)
+    @_wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         result = fn(*args, **kwargs)
         if isinstance(result, xr.DataArray):
             return xra.units.dequantify(result)
         return result
 
-    # From 3.14 `functools.wraps` copies `__annotate__`, not `__annotations__`, so
-    # the return hint `_decorate` writes into `__annotations__` would be lost.
-    wrapper.__annotations__ = dict(fn.__annotations__)
     return wrapper
 
 
@@ -168,7 +181,7 @@ def _report_expression_errors(fn: Any, spec: NodeSpec) -> Any:
     cause. A `ContractError` is left alone, as it already names what failed.
     """
 
-    @functools.wraps(fn)
+    @_wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return fn(*args, **kwargs)
