@@ -79,7 +79,7 @@ print(fault("input_check_failed"))
 
 ### `dag_build_failed`
 
-The DAG could not be built: a module could not be found or imported, or two modules define the same node.
+The DAG could not be built: a module could not be found or imported, or two sources, modules or generated nodes, define the same node.
 
 ```python exec="true" session="faults"
 print(fault("dag_build_failed"))

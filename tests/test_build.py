@@ -75,6 +75,38 @@ class TestBuildDriverErrors:
             build_driver(["node"], {})
 
 
+class TestRedefinedFunctions:
+    def test_a_node_named_like_a_module_function_is_refused(self):
+        spec = NodeSpec(
+            name="resample",
+            inputs=["a"],
+            expression="a",
+            import_path=None,
+            function=None,
+        )
+        with pytest.raises(
+            CatenaValueError,
+            match=r"'resample' is defined by \[\[node\]\] / \[\[resample\]\] "
+            r"and 'catena.transforms'",
+        ):
+            build_driver(["node", "catena.transforms"], {}, node_specs=[spec])
+
+    def test_overrides_allow_it(self):
+        spec = NodeSpec(
+            name="resample",
+            inputs=["a"],
+            expression="a",
+            import_path=None,
+            function=None,
+        )
+        build_driver(
+            ["catena.transforms", "node"],
+            {},
+            node_specs=[spec],
+            allow_module_overrides=True,
+        )
+
+
 class TestBuildDriverDoesNotMutateConfig:
     """build_driver must not write Hamilton's power-user flag into the caller's dict."""
 

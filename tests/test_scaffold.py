@@ -181,7 +181,9 @@ class TestGenerateConfig:
         body = "def x(v: xr.DataArray) -> xr.DataArray:\n    return v\n"
         _module(tmp_path, "a", body)
         _module(tmp_path, "b", body)
-        with pytest.raises(CatenaValueError, match="cannot be built into one DAG"):
+        with pytest.raises(
+            CatenaValueError, match=r"'x' is defined by 'a\.py' and 'b\.py'"
+        ):
             generate_config(["a.py", "b.py"], base=tmp_path)
 
     def test_two_entries_for_one_section_are_refused(self, tmp_path):
