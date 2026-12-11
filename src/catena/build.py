@@ -7,7 +7,7 @@ them. A node that wants an inner join aligns its operands explicitly, with
 `xr.align(a, b, join="inner")`.
 
 An application that prints catena's errors itself can call
-`quiet_driver_errors` to stop Hamilton logging the same failures again.
+`quiet_hamilton_errors` to stop Hamilton logging the same failures again.
 """
 
 import contextlib
@@ -36,7 +36,7 @@ class _QuietHamilton(logging.Filter):
         return record.msg is not driver.SLACK_ERROR_MESSAGE
 
 
-def quiet_driver_errors() -> None:
+def quiet_hamilton_errors() -> None:
     """Stop Hamilton logging what a caller reporting catena's errors already shows.
 
     When a node raises, Hamilton logs the node with its inputs and traceback, then
