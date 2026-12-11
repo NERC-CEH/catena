@@ -172,6 +172,35 @@ def load_raw_datasets(input_specs: dict[str, IOSpec]) -> dict[str, xr.Dataset]:
     return {label: _load_raw(spec.path) for label, spec in input_specs.items()}
 
 
+class InputConversionError(CatenaValueError):
+    """Raised (by `load_inputs`) when an input cannot be converted to its `units`."""
+
+
+def _convert_on_load(
+    da: xr.DataArray, unit: str, node: str, where: str, path: str
+) -> xr.DataArray:
+    """Convert `da` to `unit`, lazily: as one dask chunk, so no values are read."""
+    import xarray_annotated as xra
+
+    try:
+        return xra.units.convert(da.chunk({}), unit)
+    except (ValueError, TypeError) as exc:
+        notes = getattr(exc, "__notes__", [])
+        detail = " ".join(" ".join([str(exc), *notes]).split())
+        message = (
+            f"{where} cannot convert {node!r} (variable {da.name!r} in {path}) to "
+            f"{unit!r}: {detail.rstrip('.')}."
+        )
+        if isinstance(exc, TypeError):
+            message += (
+                f" No unit conversion relates the two. If they are the same "
+                f"quantity, drop {node!r} from 'units' and compute it in a "
+                f"[[node]], with an expression giving the value in {unit!r}, "
+                f"units = {unit!r} and overwrite_units = true."
+            )
+        raise InputConversionError(message) from exc
+
+
 def load_inputs(
     input_specs: dict[str, IOSpec],
     subset_spec: SubsetSpec | None = None,
@@ -186,6 +215,12 @@ def load_inputs(
 
     A section naming a variable the file does not contain raises a catena error
     reporting the section, the file, and every missing name at once.
+
+    A section's `units` converts each node it names to that unit as it loads,
+    with `xarray_annotated.units.convert`. The variable becomes a single dask
+    chunk first, so the conversion reads no values until a node computes it. A
+    variable whose unit is missing, or cannot convert, raises
+    `InputConversionError`.
 
     Inputs keep the dimensions and coordinates they have in their files; nothing
     is reshaped. To check that inputs share a grid, configure the `coords_equal`
@@ -221,14 +256,23 @@ def load_inputs(
         ds = raw_datasets[label]
         mapping = var_mapping(label, spec, available=[str(v) for v in ds.data_vars])
         _check_requested_vars(label, spec.path, ds, mapping)
+        where = io_section_name("inputs", label)
+        units = spec.units or {}
+        if unknown := sorted(set(units) - set(mapping)):
+            raise CatenaValueError(
+                f"{where} 'units' names {unknown}, which this section does not "
+                f"load. Its nodes are {sorted(mapping)}."
+            )
         for node_name, file_var in mapping.items():
             if node_name in inputs:
-                where = io_section_name("inputs", label)
                 raise CatenaValueError(
                     f"input node name {node_name!r} (from {where}) collides "
                     f"with an already-loaded input."
                 )
-            inputs[node_name] = ds[file_var]
+            da = ds[file_var]
+            if node_name in units:
+                da = _convert_on_load(da, units[node_name], node_name, where, spec.path)
+            inputs[node_name] = da
 
     return inputs
 

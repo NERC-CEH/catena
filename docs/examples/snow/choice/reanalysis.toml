@@ -4,13 +4,8 @@ _import_path = "../snow.py"
 
 [inputs.reanalysis]
 path = "../data/reanalysis.nc"
-vars = { t2m = "t2m", tp = "tp" }
-
-[[node]]
-name = "air_temperature"
-inputs = ["t2m"]
-expression = "xra.units.convert(t2m, 'degC')"
-units = "degC"
+vars = { air_temperature = "t2m", tp = "tp" }
+units = { air_temperature = "degC" }
 
 # A mass flux of water is not a depth, so no unit conversion applies: 1 kg of
 # water over 1 m2 is 1 mm deep, taking water's density as 1000 kg m-3, and a

@@ -607,11 +607,16 @@ class IOSpec:
     `suffix = ""` on any section for bare names, or `suffix = "_x"` to choose
     an explicit suffix. It is ignored for the mapping form (which is already
     explicit). See `catena.io.effective_suffix`.
+
+    `units` (*inputs only*) maps node names of this section to the unit each is
+    converted to as it is loaded, e.g. `{air_temperature = "degC"}`. The target
+    is written here, never taken from the nodes that consume the input.
     """
 
     path: str
     vars: list[str] | dict[str, str] | None = None
     suffix: str | None = None
+    units: dict[str, str] | None = None
 
 
 def _validate_vars(section: str, vars_: Any) -> list[str] | dict[str, str]:

@@ -37,6 +37,38 @@ from .specs import (
     io_section_name,
 )
 
+_TABLE_KEYS = frozenset({"vars", "units"})
+_INPUT_KEYS = frozenset({"path", "vars", "suffix", "units"})
+_OUTPUT_KEYS = frozenset({"path", "vars", "suffix"})
+
+
+def _assert_io_keys(where: str, params: dict, known: frozenset[str]) -> None:
+    """Raise if an I/O section has a key catena would otherwise ignore."""
+    if unknown := sorted(set(params) - known):
+        raise CatenaValueError(
+            f"{where} has unrecognised key(s) {unknown}. Recognised keys: "
+            f"{sorted(known)}."
+        )
+
+
+def _validate_input_units(where: str, units: Any) -> dict[str, str]:
+    """Validate an input section's `units`: a table of node names to known units."""
+    from xarray_annotated.units import assert_valid_unit
+
+    if not isinstance(units, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in units.items()
+    ):
+        raise CatenaValueError(
+            f"{where} 'units' must be a table of node names to units, such as "
+            f'units = {{ air_temperature = "degC" }}, got {units!r}.'
+        )
+    for node, unit in units.items():
+        try:
+            assert_valid_unit(unit, f"{where} units for {node!r}")
+        except ValueError as exc:
+            raise CatenaValueError(str(exc)) from exc
+    return units
+
 
 def _io_sections(kind: str, raw: Any) -> dict[str, dict]:
     """Return the raw `kind` I/O table as a `{label: params}` mapping.
@@ -52,10 +84,10 @@ def _io_sections(kind: str, raw: Any) -> dict[str, dict]:
             f"[{kind}.<label>] for each of several, got {raw!r}."
         )
     labelled = [key for key, value in raw.items() if isinstance(value, dict)]
-    # The mapping form of `vars` is a table too, so in a flat section beside a
-    # `path` string it is a key, not a section labelled "vars".
-    if "vars" in labelled and isinstance(raw.get("path"), str):
-        labelled.remove("vars")
+    # `vars` and `units` may be tables too, so in a flat section beside a `path`
+    # string they are keys, not sections with those labels.
+    if isinstance(raw.get("path"), str):
+        labelled = [key for key in labelled if key not in _TABLE_KEYS]
     if not labelled:
         return {kind: raw} if raw else {}
     flat = [key for key in raw if key not in labelled]
@@ -151,6 +183,7 @@ class Config:
         """
         for label, params in _io_sections("inputs", data.pop("inputs", {})).items():
             where = io_section_name("inputs", label)
+            _assert_io_keys(where, params, _INPUT_KEYS)
             if "path" not in params:
                 raise CatenaValueError(
                     f"{where} is missing a 'path' key. "
@@ -163,16 +196,19 @@ class Config:
                     f"variables to load, or omit 'vars' entirely to load every "
                     f"variable in the file."
                 )
+            units = params.get("units")
             input_specs[label] = IOSpec(
                 path=self._resolve(params["path"]),
                 vars=None if vars_ is None else _validate_vars(where, vars_),
                 suffix=params.get("suffix"),
+                units=None if units is None else _validate_input_units(where, units),
             )
 
     def _parse_outputs(self, data: dict, output_specs: dict) -> None:
         """Handle the [outputs] or [outputs.*] sections."""
         for label, params in _io_sections("outputs", data.pop("outputs", {})).items():
             where = io_section_name("outputs", label)
+            _assert_io_keys(where, params, _OUTPUT_KEYS)
             vars_ = params.get("vars") or []
             if not vars_:
                 raise CatenaValueError(

@@ -36,6 +36,7 @@ vars = ["elevation"]
 | `path` | **Required.** File to load. Format is inferred from the extension — see [Data formats](data-formats.md). |
 | `vars` | Which variables or coordinates to expose, and under what node names (see below). Omit to load every data variable. |
 | `suffix` | Overrides the node-name suffix for the list form of `vars`. |
+| `units` | Converts the named nodes as they load: `{ node_name = "unit" }` (see [Converting units on load](#converting-units-on-load)). Inputs only. |
 
 **`vars` has three forms:**
 
@@ -66,6 +67,23 @@ vars = { latitude = "lat", elevation = "altitude" }
 ```
 
 The nodes keep the coordinates' attributes, `units` included, so contracts check them like any other input.
+
+### Converting units on load
+
+`units` converts an input to another unit as it loads, for a file whose unit differs from the one the modules declare:
+
+```toml
+[inputs.reanalysis]
+path = "data/reanalysis.nc"
+vars = { air_temperature = "t2m" }
+units = { air_temperature = "degC" }   # t2m is in K
+```
+
+Each key is a node name of the section, and each value the unit to convert it to, which you write yourself: catena never converts an input to whatever its consumer declares.
+The conversion uses `xarray_annotated.units.convert` on a single dask chunk of the variable, so it reads no values until a node computes it, and it runs whether or not contract checks are switched on.
+
+A dry run checks each conversion before anything computes, and reports one that cannot be made, because the file gives no unit or no conversion relates the two, as [`input_conversion_failed`](faults.md#input_conversion_failed).
+Where two quantities really are the same but differ in kind, such as a precipitation mass flux and a depth per day, compute the value in a [`[[node]]`](#nodes) with `overwrite_units = true` instead.
 
 ### A single input file
 

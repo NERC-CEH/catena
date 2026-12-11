@@ -25,6 +25,7 @@ from .config import load_config
 from .errors import CatenaError, CatenaValueError
 from .faults import Fault, FaultKind
 from .io import (
+    InputConversionError,
     assert_dim_in_inputs,
     assert_output_paths_writable,
     get_final_vars,
@@ -407,6 +408,11 @@ def dry_run(
         inputs = load_inputs(
             parsed.input_specs,
             subset_spec=parsed.subset_spec,
+        )
+    except InputConversionError as exc:
+        inputs = None
+        stages.append(
+            _failed("inputs", "inputs failed to load", "input_conversion_failed", exc)
         )
     except CatenaError as exc:
         inputs = None

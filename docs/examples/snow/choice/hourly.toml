@@ -5,25 +5,14 @@ _import_path = "../snow.py"
 [inputs.hourly]
 path = "../data/hourly.nc"
 vars = ["air_temperature", "precipitation"]
+units = { precipitation_hourly = "mm d-1" }
 
 # Both are rates, so a day's value is the mean over its hours.
 [[resample]]
-vars = ["air_temperature"]
+vars = ["air_temperature", "precipitation"]
 from = "hourly"
 to = ""
 freq = "D"
-
-[[resample]]
-vars = ["precipitation"]
-from = "hourly"
-to = "daily"
-freq = "D"
-
-[[node]]
-name = "precipitation"
-inputs = ["precipitation_daily"]
-expression = "xra.units.convert(precipitation_daily, 'mm d-1')"
-units = "mm d-1"
 
 [outputs.daily]
 path = "../results/snow_daily.nc"
