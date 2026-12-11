@@ -175,7 +175,7 @@ overwrite_units = true
 |-----|-------------|
 | `name` | **Required.** The node this entry produces. |
 | `inputs` | **Required.** Node names this entry consumes (available in `expression`). |
-| `expression` | A Python/xarray expression over `inputs` (`xr` and `xra`, for `xarray_annotated`, are in scope). |
+| `expression` | A Python/xarray expression over `inputs` (`xr` and `xra`, for `xarray_annotated`, are in scope). A result computed with pint is checked as it is, then passed on as a plain array labelled with its unit. |
 | `_import_path` + `function` | Alternative to `expression`: call `function` in that module. Same two forms as a module section's. |
 | `units` | Output unit contract (validated at parse time). An output with no `units` label is stamped with it; an output that kept a label from its inputs must match it. |
 | `overwrite_units` | `true` replaces the label an output kept from its inputs with `units`. Needs `units`. Default `false`. |

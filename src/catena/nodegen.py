@@ -1,5 +1,6 @@
 """Generate Hamilton-compatible node modules from config specs."""
 
+import functools
 import hashlib
 import linecache
 import sys
@@ -137,7 +138,26 @@ def _decorate(fn: Any, spec: NodeSpec) -> Any:
     fn.__annotations__["return"] = spec.return_hint()
     if spec.units is not None:
         fn = xra.stamp_output_units(overwrite=spec.overwrite_units)(fn)
-    return xra.check_annotations(fn)
+    return _plain_result(xra.check_annotations(fn))
+
+
+def _plain_result(fn: Any) -> Any:
+    """Return a quantified result as a plain array labelled with its unit.
+
+    An expression may compute with pint, but the nodes downstream expect plain
+    arrays: a quantified one reaches them with no `units` attribute, and arithmetic
+    written for plain arrays can give a different answer on it. This runs after the
+    checks, which read the unit a quantified result holds.
+    """
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        result = fn(*args, **kwargs)
+        if isinstance(result, xr.DataArray):
+            return xra.units.dequantify(result)
+        return result
+
+    return wrapper
 
 
 def _build_fn_code(spec: NodeSpec) -> str:

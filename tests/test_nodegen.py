@@ -3,6 +3,7 @@
 import sys
 import types
 
+import numpy as np
 import pytest
 import xarray as xr
 import xarray_annotated as xra
@@ -218,9 +219,21 @@ class TestNodeUnits:
             out = mod.f(xr.DataArray([1.0]))
         assert "units" not in out.attrs
 
-    def test_node_declaring_nothing_is_left_unwrapped(self):
-        spec = _expr_spec("f", ["a"], "a")
-        assert not hasattr(make_node_module([spec]).f, "__wrapped__")
+    @pytest.mark.parametrize("units", [None, "hPa"])
+    def test_a_quantified_result_leaves_the_node_plain(self, units):
+        expression = "xra.units.convert(xra.units.quantify(a), 'hPa')"
+        mod = make_node_module([_expr_spec("f", ["a"], expression, units=units)])
+        with xra.enabled(True):
+            out = mod.f(xr.DataArray([100.0], attrs={"units": "Pa"}))
+        assert isinstance(out.data, np.ndarray)
+        assert out.attrs["units"] in {"hPa", "hectopascal"}
+        assert out.values.tolist() == [1.0]
+
+    def test_a_quantified_result_is_checked_before_it_is_made_plain(self):
+        expression = "xra.units.quantify(a)"
+        mod = make_node_module([_expr_spec("f", ["a"], expression, units="hPa")])
+        with xra.enabled(True), pytest.raises(xra.ContractError, match="'Pa'"):
+            mod.f(xr.DataArray([100.0], attrs={"units": "Pa"}))
 
     def test_expression_states_a_changed_unit(self):
         expression = "(a * 0.01).assign_attrs(units='hPa')"
