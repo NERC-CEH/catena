@@ -7,7 +7,8 @@ path = "../data/hourly.nc"
 vars = ["air_temperature", "precipitation"]
 units = { precipitation_hourly = "mm d-1" }
 
-# Both are rates, so a day's value is the mean over its hours.
+# Wrong: both are rates, so a day's value is the mean over its hours. A sum
+# keeps the unit of one hourly rate, so it is 24 times too large.
 [[resample]]
 vars = ["air_temperature", "precipitation"]
 from = "hourly"

@@ -7,9 +7,9 @@ path = "../data/reanalysis.nc"
 vars = { air_temperature = "t2m", tp = "tp" }
 units = { air_temperature = "degC" }
 
-# A mass flux of water is not a depth, so no unit conversion applies: 1 kg of
-# water over 1 m2 is 1 mm deep, taking water's density as 1000 kg m-3, and a
-# day is 86400 s.
+# Wrong: 1 kg of water over 1 m2 is 1 mm deep, so kg m-2 s-1 to mm d-1 needs
+# the seconds in a day, 86400. 3600 is the seconds in an hour, and
+# overwrite_units relabels the result whatever the arithmetic.
 [[node]]
 name = "precipitation"
 inputs = ["tp"]
