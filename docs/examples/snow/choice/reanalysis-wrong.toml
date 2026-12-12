@@ -1,0 +1,28 @@
+# Level 2, wrong: a day taken as 3600 s. It passes the dry run.
+[snow]
+_import_path = "../snow.py"
+
+[inputs.reanalysis]
+path = "../data/reanalysis.nc"
+vars = { air_temperature = "t2m", tp = "tp" }
+units = { air_temperature = "degC" }
+
+# Wrong: 1 kg of water over 1 m2 is 1 mm deep, so kg m-2 s-1 to mm d-1 needs
+# the seconds in a day, 86400. 3600 is the seconds in an hour, and
+# overwrite_units relabels the result whatever the arithmetic.
+[[node]]
+name = "precipitation"
+inputs = ["tp"]
+expression = "tp * 3600"
+units = "mm d-1"
+overwrite_units = true
+
+[outputs.daily]
+path = "../results/snow_daily.nc"
+suffix = ""
+vars = ["snow_water_equivalent", "melt"]
+
+[outputs.annual]
+path = "../results/snow_annual.nc"
+suffix = ""
+vars = ["peak_snow_water_equivalent"]
