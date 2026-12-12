@@ -53,6 +53,18 @@ print(fault("input_unreadable"))
 **Fix:** correct the path.
 Paths resolve against the config's own directory, which the message spells out in full.
 
+### `input_conversion_failed`
+
+An input section's `units` could not be applied: it names a node the section does not load, or the file gives no unit, or a unit no conversion relates to the one asked for.
+Here precipitation is a rate, in mm d-1, and `units` asks for an amount, in mm.
+
+```python exec="true" session="faults"
+print(fault("input_conversion_failed"))
+```
+
+**Fix:** ask for a unit of the same kind, here `mm d-1`, which the model already gets, so the line can go.
+Where no conversion applies, such as a mass flux to a depth, compute the value in a `[[node]]` instead, with `overwrite_units = true`.
+
 ### `blocking_dim_missing`
 
 `[blocking]` names a dimension no input has.

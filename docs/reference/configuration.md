@@ -36,6 +36,7 @@ vars = ["elevation"]
 | `path` | **Required.** File to load. Format is inferred from the extension — see [Data formats](data-formats.md). |
 | `vars` | Which variables or coordinates to expose, and under what node names (see below). Omit to load every data variable. |
 | `suffix` | Overrides the node-name suffix for the list form of `vars`. |
+| `units` | Converts the named nodes as they load: `{ node_name = "unit" }` (see [Converting units on load](#converting-units-on-load)). Inputs only. |
 
 **`vars` has three forms:**
 
@@ -66,6 +67,33 @@ vars = { latitude = "lat", elevation = "altitude" }
 ```
 
 The nodes keep the coordinates' attributes, `units` included, so contracts check them like any other input.
+
+### Converting units on load
+
+`units` converts an input to another unit as it loads, for a file whose unit differs from the one the modules declare:
+
+```toml
+[inputs.reanalysis]
+path = "data/reanalysis.nc"
+vars = { air_temperature = "t2m" }
+units = { air_temperature = "degC" }   # t2m is in K
+```
+
+Each key is a node name of the section, and each value the unit to convert it to, which you write yourself: catena never converts an input to whatever its consumer declares.
+The conversion uses `xarray_annotated.units.convert`, and runs whether or not contract checks are switched on.
+
+A dry run checks each conversion from the units alone, reading no values, and reports one that cannot be made, because the file gives no unit or no conversion relates the two, as [`input_conversion_failed`](faults.md#input_conversion_failed).
+Where no unit conversion relates the two, such as a precipitation mass flux and a depth per day, compute the value in a [`[[node]]`](#nodes) with `overwrite_units = true` instead.
+
+!!! note "Conversion is eager"
+    An input catena opens is lazy: its values are read from the file when a node first computes with them.
+    A converted input is read when the run loads its inputs, before the DAG is built or any node runs, and the whole variable (within any [`[subset]`](#subset)) is then held in memory in the new unit.
+    In practice:
+
+    - An input that a node uses is read in full either way, so the cost is usually only when the read happens, not how much is read.
+    - A run that fails after loading, such as on an input check or a DAG error, has already spent the time reading converted inputs. Run `catena run --dry-run` first: it reads no values.
+    - A converted input that none of the requested outputs need is still read.
+    - A variable too large to hold in memory needs [`[blocking]`](#blocking), under which each block is converted after it is sliced, so no more than one block is converted at a time, or [`[subset]`](#subset), which reads only its slice.
 
 ### A single input file
 

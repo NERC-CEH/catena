@@ -13,7 +13,7 @@ import xarray as xr
 from hamilton import driver
 
 from .errors import CatenaValueError
-from .io import assert_dim_in_inputs
+from .io import assert_dim_in_inputs, convert_inputs
 from .specs import BlockingSpec
 
 
@@ -90,6 +90,7 @@ def execute_blocked(
     inputs: dict[str, Any],
     final_vars: list[str],
     spec: BlockingSpec,
+    units: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Execute the driver in blocks along `spec.dim` and concatenate results.
 
@@ -103,12 +104,19 @@ def execute_blocked(
         Node names to compute, as returned by `get_final_vars`.
     spec
         Blocking configuration (`block_size` and `dim`).
+    units
+        Inputs to convert, as `catena.io.input_units` gives them, for `inputs`
+        opened with `catena.io.open_inputs`. Each block is converted after it is sliced,
+        so no more than one block is converted at a time.
     """
     assert_dim_in_inputs(inputs, spec.dim, "blocking")
     block_names = _block_input_names(inputs, spec.dim)
     blocks = list(_make_blocks(inputs, block_names, spec.block_size, spec.dim))
     return _concat_results(
-        [dr.execute(final_vars, inputs=bi) for bi in blocks],  # type: ignore[reportArgumentType]
+        [
+            dr.execute(final_vars, inputs=convert_inputs(bi, units or {}))  # type: ignore[reportArgumentType]
+            for bi in blocks
+        ],
         final_vars,
         spec.dim,
     )

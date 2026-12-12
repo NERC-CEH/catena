@@ -266,11 +266,18 @@ def input_contract_violations(dr: driver.Driver, inputs: dict[str, Any]) -> list
                 ) from exc
             for violation in violations:
                 found.setdefault(violation.message, (violation, []))[1].append(who)
-        converts = any(v.kind == "unit_different" for v, _ in found.values())
+        convert_to = next(
+            (
+                v.to_dict()["declared"]["unit"]
+                for v, _ in found.values()
+                if v.kind == "unit_different"
+            ),
+            None,
+        )
         for violation, consumers in found.values():
             record = violation.to_dict()
             message, hint = violation.message, violation.hint
-            config_hint = _config_hint(name, violation.kind, record, converts)
+            config_hint = _config_hint(name, violation.kind, record, convert_to)
             if config_hint is not None:
                 if hint and message.endswith(hint):
                     message = message.removesuffix(hint).rstrip()
@@ -294,48 +301,45 @@ def input_contract_violations(dr: driver.Driver, inputs: dict[str, Any]) -> list
 
 
 def _config_hint(
-    name: str, kind: str | None, record: dict[str, Any], converts: bool
+    name: str, kind: str | None, record: dict[str, Any], convert_to: str | None
 ) -> str | None:
     """How a config fixes a loaded input that fails `kind`, or `None` if unknown.
 
     A loaded input is fixed in the config that loads it, so this replaces the
     xarray-annotated hint, which is worded for a caller holding the array.
-    `converts` says the same input also needs a unit conversion.
+    `convert_to` is the unit the same input must also be converted to, if any.
     """
     raw = f"{name}_raw"
-    rename = (
-        f"load the file variable under another node name, such as "
-        f'vars = {{ {raw} = "<file variable>" }}, and add a [[node]] with '
-        f"name = '{name}', inputs = ['{raw}']"
-    )
     if kind == "unit_different":
         unit = record["declared"]["unit"]
         return (
-            f"If converting is correct for this quantity, convert it in the config: "
-            f"{rename}, expression = \"xra.units.convert({raw}, '{unit}')\" and "
-            f"units = '{unit}'."
+            f"If converting is correct for this quantity, convert it as it loads: "
+            f"add units = {{ {name} = '{unit}' }} to the input section that loads "
+            f"it."
         )
     if kind == "unit_incompatible":
         unit = record["declared"]["unit"]
         return (
             f"No unit conversion relates the two, so compute it in the config: "
-            f"{rename}, an expression giving the value in '{unit}', units = "
-            f"'{unit}' and overwrite_units = true. No check can verify that "
-            f"arithmetic, so state any constant it uses."
+            f"load the file variable under another node name, such as "
+            f'vars = {{ {raw} = "<file variable>" }}, and add a [[node]] with '
+            f"name = '{name}', inputs = ['{raw}'], an expression giving the value "
+            f"in '{unit}', units = '{unit}' and overwrite_units = true. No check "
+            f"can verify that arithmetic, so state any constant it uses."
         )
     if kind == "freq_mismatch":
         freq = record["declared"]["freq"]
-        then = (
-            f"to = 'resampled' and freq = '{freq}', then convert "
-            f"'{name}_resampled' to '{name}' in a [[node]]"
-            if converts
-            else f"to = '' and freq = '{freq}'"
+        convert = (
+            f", with units = {{ {raw} = '{convert_to}' }} to convert it as it loads"
+            if convert_to
+            else ""
         )
         return (
             f"Aggregate it in the config: load the file in a section labelled "
-            f"[inputs.raw], making the node '{raw}', and add a [[resample]] with "
-            f"vars = ['{name}'], from = 'raw', {then}. Use aggfunc = 'mean' for a "
-            f"rate or a state, and 'sum' for an amount per period."
+            f"[inputs.raw], making the node '{raw}'{convert}, and add a "
+            f"[[resample]] with vars = ['{name}'], from = 'raw', to = '' and "
+            f"freq = '{freq}'. Use aggfunc = 'mean' for a rate or a state, and "
+            f"'sum' for an amount per period."
         )
     return None
 

@@ -172,11 +172,94 @@ def load_raw_datasets(input_specs: dict[str, IOSpec]) -> dict[str, xr.Dataset]:
     return {label: _load_raw(spec.path) for label, spec in input_specs.items()}
 
 
+class InputConversionError(CatenaValueError):
+    """Raised by `open_inputs` when a section's `units` cannot be applied.
+
+    Either `units` names a node the section does not load, or an input's unit is
+    missing or cannot convert to the one asked for.
+    """
+
+
+def _conversion_error(
+    exc: Exception, da: xr.DataArray, unit: str, node: str, where: str, path: str
+) -> InputConversionError:
+    """Build the `InputConversionError` for `exc`, raised converting `da` to `unit`."""
+    notes = getattr(exc, "__notes__", [])
+    detail = " ".join(" ".join([str(exc), *notes]).split())
+    message = (
+        f"{where} cannot convert {node!r} (variable {da.name!r} in {path}) to "
+        f"{unit!r}: {detail.rstrip('.')}."
+    )
+    if isinstance(exc, TypeError):
+        message += (
+            f" No unit conversion relates the two. If they are the same "
+            f"quantity, drop {node!r} from 'units' and compute it in a "
+            f"[[node]], with an expression giving the value in {unit!r}, "
+            f"units = {unit!r} and overwrite_units = true."
+        )
+    return InputConversionError(message)
+
+
+def _check_convertible(
+    da: xr.DataArray, unit: str, node: str, where: str, path: str
+) -> None:
+    """Raise unless `da` can convert to `unit`, judging from its label alone.
+
+    The same conversion runs on a stand-in holding only the label, so this reports
+    exactly what converting `da` would, without reading its values.
+    """
+    import xarray_annotated as xra
+
+    attrs = {"units": da.attrs["units"]} if "units" in da.attrs else {}
+    try:
+        xra.units.convert(xr.DataArray(1.0, attrs=attrs, name=da.name), unit)
+    except (ValueError, TypeError) as exc:
+        raise _conversion_error(exc, da, unit, node, where, path) from exc
+
+
+def input_units(input_specs: dict[str, IOSpec]) -> dict[str, str]:
+    """Map each input node an `[inputs.*]` section converts to its target unit."""
+    return {
+        node: unit
+        for spec in input_specs.values()
+        for node, unit in (spec.units or {}).items()
+    }
+
+
+def convert_inputs(inputs: dict[str, Any], units: dict[str, str]) -> dict[str, Any]:
+    """Return `inputs` with each node `units` names converted to its unit.
+
+    `xarray_annotated.units.convert` reads a plain array's values, as any
+    arithmetic on it would, and leaves a dask-backed one lazy. `open_inputs` has
+    already checked that every conversion can be made.
+    """
+    import xarray_annotated as xra
+
+    return {
+        node: xra.units.convert(da, units[node]) if node in units else da
+        for node, da in inputs.items()
+    }
+
+
 def load_inputs(
     input_specs: dict[str, IOSpec],
     subset_spec: SubsetSpec | None = None,
 ) -> dict[str, xr.DataArray]:
-    """Load all configured inputs and return them as a flat dict of named DataArrays.
+    """Open the input files and convert units, as a flat dict of named DataArrays.
+
+    This is `open_inputs`, then `convert_inputs` with each node a section's `units`
+    names. Parameters are as for `open_inputs`.
+    """
+    return convert_inputs(
+        open_inputs(input_specs, subset_spec), input_units(input_specs)
+    )
+
+
+def open_inputs(
+    input_specs: dict[str, IOSpec],
+    subset_spec: SubsetSpec | None = None,
+) -> dict[str, xr.DataArray]:
+    """Open the input files as a flat dict of named DataArrays, converting nothing.
 
     Node names are formed from each section's variables and its
     `effective_suffix` (`{var}{suffix}`, e.g. `temperature_daily`, or
@@ -186,6 +269,13 @@ def load_inputs(
 
     A section naming a variable the file does not contain raises a catena error
     reporting the section, the file, and every missing name at once.
+
+    Each conversion a section's `units` asks for is checked from the variable's
+    unit alone, so one naming a node the section does not load, or whose unit is
+    missing or cannot convert, raises `InputConversionError` before any values are
+    read. The conversions themselves
+    are left to `convert_inputs`, which `load_inputs` applies: a caller can then
+    convert block by block, or not at all, as a dry run does.
 
     Inputs keep the dimensions and coordinates they have in their files; nothing
     is reshaped. To check that inputs share a grid, configure the `coords_equal`
@@ -221,14 +311,23 @@ def load_inputs(
         ds = raw_datasets[label]
         mapping = var_mapping(label, spec, available=[str(v) for v in ds.data_vars])
         _check_requested_vars(label, spec.path, ds, mapping)
+        where = io_section_name("inputs", label)
+        units = spec.units or {}
+        if unknown := sorted(set(units) - set(mapping)):
+            raise InputConversionError(
+                f"{where} 'units' names {unknown}, which this section does not "
+                f"load. Its nodes are {sorted(mapping)}."
+            )
         for node_name, file_var in mapping.items():
             if node_name in inputs:
-                where = io_section_name("inputs", label)
                 raise CatenaValueError(
                     f"input node name {node_name!r} (from {where}) collides "
                     f"with an already-loaded input."
                 )
-            inputs[node_name] = ds[file_var]
+            da = ds[file_var]
+            if node_name in units:
+                _check_convertible(da, units[node_name], node_name, where, spec.path)
+            inputs[node_name] = da
 
     return inputs
 

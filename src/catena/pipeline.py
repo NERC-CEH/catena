@@ -25,11 +25,14 @@ from .config import load_config
 from .errors import CatenaError, CatenaValueError
 from .faults import Fault, FaultKind
 from .io import (
+    InputConversionError,
     assert_dim_in_inputs,
     assert_output_paths_writable,
     get_final_vars,
     get_outputs,
+    input_units,
     load_inputs,
+    open_inputs,
     save_outputs,
 )
 from .specs import CacheSpec, ParsedConfig, SubsetSpec
@@ -194,9 +197,10 @@ def run(
     if cache_spec is not None:
         logger.info("caching enabled: %s", cache_spec.path)
 
-    inputs = load_inputs(
-        parsed.input_specs,
-        subset_spec=parsed.subset_spec,
+    # A blocked run converts each block after slicing it, to bound memory.
+    blocked = parsed.blocking_spec is not None
+    inputs = (open_inputs if blocked else load_inputs)(
+        parsed.input_specs, subset_spec=parsed.subset_spec
     )
     logger.info(
         "inputs loaded: %d variable(s) from %d source(s)",
@@ -225,7 +229,13 @@ def run(
     logger.info("DAG built: executing %d output node(s)", len(target_vars))
     check_wiring(dr, target_vars, inputs)
     if parsed.blocking_spec is not None:
-        results = execute_blocked(dr, inputs, target_vars, parsed.blocking_spec)
+        results = execute_blocked(
+            dr,
+            inputs,
+            target_vars,
+            parsed.blocking_spec,
+            units=input_units(parsed.input_specs),
+        )
     else:
         results = dr.execute(target_vars, inputs=inputs)  # type: ignore[reportArgumentType]
     output_datasets = get_outputs(results, parsed.output_specs)
@@ -404,9 +414,16 @@ def dry_run(
 
     inputs: dict[str, Any] | None
     try:
-        inputs = load_inputs(
-            parsed.input_specs,
-            subset_spec=parsed.subset_spec,
+        # Unconverted, so no values are read; `_as_converted` labels them as the
+        # run would see them.
+        inputs = _as_converted(
+            open_inputs(parsed.input_specs, subset_spec=parsed.subset_spec),
+            input_units(parsed.input_specs),
+        )
+    except InputConversionError as exc:
+        inputs = None
+        stages.append(
+            _failed("inputs", "inputs failed to load", "input_conversion_failed", exc)
         )
     except CatenaError as exc:
         inputs = None
@@ -515,6 +532,17 @@ def dry_run(
     if report.failed:
         raise DryRunError(report)
     return report
+
+
+def _as_converted(inputs: dict[str, Any], units: dict[str, str]) -> dict[str, Any]:
+    """Label each input `units` names with its target unit, without converting it.
+
+    For checks that read metadata only: the values are still in the file's unit.
+    """
+    return {
+        node: da.assign_attrs(units=units[node]) if node in units else da
+        for node, da in inputs.items()
+    }
 
 
 def _failed(name: str, detail: str, kind: FaultKind, exc: Exception) -> Stage:

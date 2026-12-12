@@ -34,10 +34,11 @@ Writing a config:
 
 Transforming data in the config, when no file variable fits an input as it stands:
 
+- `units` on an input section converts a variable as it loads, where a unit conversion relates the file's unit to the one wanted: `units = { <node> = "<unit>" }`, keyed by the node name the section gives it.
+  The dry run checks that each conversion is possible before anything runs.
 - A `[[node]]` entry computes a node from others with an xarray expression: `name`, `inputs` (node names) and `expression`, in which `xr` and `xra` (`xarray_annotated`) are in scope.
   `units` declares the unit of its result.
-  To change units, load the file variable under another node name and convert it with `xra.units.convert(<node>, "<unit>")`.
-  Where no unit conversion relates the two quantities, write the arithmetic yourself and add `overwrite_units = true`, which relabels the result without checking it.
+  Where no unit conversion relates two quantities, such as a mass flux and a depth, load the file variable under another node name, write the arithmetic yourself, and add `overwrite_units = true`, which relabels the result without checking it.
 - A `[[resample]]` entry aggregates nodes to a coarser time step: `vars`, `freq`, and `aggfunc` (`mean` by default; also `sum`, `max`, `min`, `first`, `last`).
   It reads each `<var>_<from>` and writes `<var>_<to>`, where an empty suffix means the bare name, so `from = "raw"`, `to = ""` feeds `<var>` to the modules.
   It keeps each input's unit: `mean` suits a rate or a state, and `sum` an amount per period.
