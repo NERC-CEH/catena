@@ -125,8 +125,8 @@ class TestLoad:
 
     def test_names_a_node_the_section_does_not_load(self, workspace):
         parsed = load_config(_config(workspace, '{ t2m = "degC" }'))
-        with pytest.raises(CatenaValueError, match=r"'units' names \['t2m'\]"):
-            load_inputs(parsed.input_specs)
+        with pytest.raises(InputConversionError, match=r"'units' names \['t2m'\]"):
+            open_inputs(parsed.input_specs)
 
     def test_an_incompatible_unit_points_at_a_node(self, workspace):
         parsed = load_config(
@@ -178,6 +178,13 @@ class TestPipeline:
 
     def test_dry_run_reports_input_conversion_failed(self, workspace):
         config = _config(workspace, '{ temperature = "mm" }')
+        with pytest.raises(DryRunError) as exc:
+            dry_run(config)
+        kinds = {f.kind for stage in exc.value.report.failed for f in stage.errors}
+        assert kinds == {"input_conversion_failed"}
+
+    def test_dry_run_reports_units_naming_an_unloaded_node(self, workspace):
+        config = _config(workspace, '{ t2m = "degC" }')
         with pytest.raises(DryRunError) as exc:
             dry_run(config)
         kinds = {f.kind for stage in exc.value.report.failed for f in stage.errors}

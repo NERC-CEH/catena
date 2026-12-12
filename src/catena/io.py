@@ -173,7 +173,11 @@ def load_raw_datasets(input_specs: dict[str, IOSpec]) -> dict[str, xr.Dataset]:
 
 
 class InputConversionError(CatenaValueError):
-    """Raised (by `load_inputs`) when an input cannot be converted to its `units`."""
+    """Raised by `open_inputs` when a section's `units` cannot be applied.
+
+    Either `units` names a node the section does not load, or an input's unit is
+    missing or cannot convert to the one asked for.
+    """
 
 
 def _conversion_error(
@@ -267,8 +271,9 @@ def open_inputs(
     reporting the section, the file, and every missing name at once.
 
     Each conversion a section's `units` asks for is checked from the variable's
-    unit alone, so one whose unit is missing, or cannot convert, raises
-    `InputConversionError` before any values are read. The conversions themselves
+    unit alone, so one naming a node the section does not load, or whose unit is
+    missing or cannot convert, raises `InputConversionError` before any values are
+    read. The conversions themselves
     are left to `convert_inputs`, which `load_inputs` applies: a caller can then
     convert block by block, or not at all, as a dry run does.
 
@@ -309,7 +314,7 @@ def open_inputs(
         where = io_section_name("inputs", label)
         units = spec.units or {}
         if unknown := sorted(set(units) - set(mapping)):
-            raise CatenaValueError(
+            raise InputConversionError(
                 f"{where} 'units' names {unknown}, which this section does not "
                 f"load. Its nodes are {sorted(mapping)}."
             )

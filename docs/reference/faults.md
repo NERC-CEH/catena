@@ -55,7 +55,7 @@ Paths resolve against the config's own directory, which the message spells out i
 
 ### `input_conversion_failed`
 
-An input could not be converted to the unit its section's `units` names: its file gives no unit, or a unit no conversion relates to the one asked for.
+An input section's `units` could not be applied: it names a node the section does not load, or the file gives no unit, or a unit no conversion relates to the one asked for.
 Here precipitation is a rate, in mm d-1, and `units` asks for an amount, in mm.
 
 ```python exec="true" session="faults"

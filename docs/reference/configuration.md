@@ -80,11 +80,20 @@ units = { air_temperature = "degC" }   # t2m is in K
 ```
 
 Each key is a node name of the section, and each value the unit to convert it to, which you write yourself: catena never converts an input to whatever its consumer declares.
-The conversion uses `xarray_annotated.units.convert`, as the run loads its inputs (under [`[blocking]`](#blocking), block by block), and runs whether or not contract checks are switched on.
-Like any arithmetic on the data, it reads the values, unless the input is dask-backed.
+The conversion uses `xarray_annotated.units.convert`, and runs whether or not contract checks are switched on.
 
 A dry run checks each conversion from the units alone, reading no values, and reports one that cannot be made, because the file gives no unit or no conversion relates the two, as [`input_conversion_failed`](faults.md#input_conversion_failed).
-Where two quantities really are the same but differ in kind, such as a precipitation mass flux and a depth per day, compute the value in a [`[[node]]`](#nodes) with `overwrite_units = true` instead.
+Where no unit conversion relates the two, such as a precipitation mass flux and a depth per day, compute the value in a [`[[node]]`](#nodes) with `overwrite_units = true` instead.
+
+!!! note "Conversion is eager"
+    An input catena opens is lazy: its values are read from the file when a node first computes with them.
+    A converted input is read when the run loads its inputs, before the DAG is built or any node runs, and the whole variable (within any [`[subset]`](#subset)) is then held in memory in the new unit.
+    In practice:
+
+    - An input that a node uses is read in full either way, so the cost is usually only when the read happens, not how much is read.
+    - A run that fails after loading, such as on an input check or a DAG error, has already spent the time reading converted inputs. Run `catena run --dry-run` first: it reads no values.
+    - A converted input that none of the requested outputs need is still read.
+    - A variable too large to hold in memory needs [`[blocking]`](#blocking), under which each block is converted after it is sliced, so no more than one block is converted at a time, or [`[subset]`](#subset), which reads only its slice.
 
 ### A single input file
 

@@ -14,7 +14,7 @@ an example of each.
 | --- | --- | --- |
 | `"config_invalid"` | `config` | The config file does not parse |
 | `"input_unreadable"` | `inputs` | An `[inputs.*]` source could not be opened or read |
-| `"input_conversion_failed"` | `inputs` | An input cannot convert to its `units` |
+| `"input_conversion_failed"` | `inputs` | A section's `units` cannot be applied |
 | `"blocking_dim_missing"` | `inputs` | `[blocking]` names a dimension no input has |
 | `"input_check_failed"` | `checks` | A `[validation].checks` entry failed |
 | `"dag_build_failed"` | `dag` | The DAG could not be built from the config |
