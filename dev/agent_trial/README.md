@@ -39,6 +39,7 @@ Both clients pass the server's `instructions` (the agent guide) to the model.
 `opencode` runs with `--standalone`, so each run has a private server that reads the workspace's config.
 OpenCode 2.5.1 sends the prompt without waiting for MCP servers to connect, and catena-mcp takes longer to start than it waits, so an `opencode` agent is sometimes offered no catena tools.
 An attempt that calls no catena tool is therefore retried in a fresh workspace, up to three attempts; `run.json` records `attempts`, and the discarded transcripts are kept as `transcript-<n>.jsonl`.
+Run `opencode` trials one at a time: run alongside each other, catena-mcp starts too slowly for the fast models to get tools at all, even in three attempts.
 Models on a subscription report a cost of 0, so an `opencode` run's summary also sums the tokens used.
 The workspace, transcript and grade are then copied to `runs/<run>/`, which git ignores.
 

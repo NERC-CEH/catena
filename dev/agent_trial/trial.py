@@ -243,9 +243,12 @@ class OpenCode:
     def summarise(self, path: Path) -> dict[str, Any]:
         """Pull the tool calls and the final result out of a `--format json` run.
 
-        Subscription models report a cost of 0, so tokens are summed as well.
+        A call to a tool that is not catena's, which OpenCode refuses, is listed
+        in `rejected_calls`. Subscription models report a cost of 0, so tokens
+        are summed as well.
         """
         tools: list[str] = []
+        rejected: list[str] = []
         steps = 0
         cost = 0.0
         tokens = {"input": 0, "output": 0, "reasoning": 0, "cache_read": 0}
@@ -257,7 +260,11 @@ class OpenCode:
             part = event.get("part", {})
             match event.get("type"):
                 case "tool_use":
-                    tools.append(part.get("tool", "").removeprefix("catena_"))
+                    name = part.get("tool", "")
+                    if name.startswith("catena_"):
+                        tools.append(name.removeprefix("catena_"))
+                    else:
+                        rejected.append(name[:80])
                 case "text":
                     texts.append(part.get("text", ""))
                 case "step_finish":
@@ -272,6 +279,7 @@ class OpenCode:
                     errors.append(f"{error.get('type')}: {error.get('message')}")
         return {
             "tool_calls": tools,
+            "rejected_calls": rejected,
             "turns": steps,
             "duration_s": round((max(stamps) - min(stamps)) / 1000, 1) if stamps else 0,
             "cost_usd": round(cost, 4),
