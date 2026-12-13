@@ -21,6 +21,8 @@ Each `tasks/<name>.toml` names a source directory, the files the workspace start
 | `snow-reanalysis` | the same, on reanalysis data in kelvin and kg m-2 s-1 |
 | `snow-hourly` | the same, on hourly data, with precipitation as a rate |
 | `snow-distractor` | the same, where `temperature` is soil temperature and the air temperature is `tas` |
+| `snow-accumulation` | the same, on hourly data with precipitation as the amount fallen in each hour, so a day's is the sum, not the mean |
+| `snow-labels` | the same, where air and soil temperature are told apart only by the long names "temperature (screen)" and "temperature (10 cm)" |
 
 The `snow-*` tasks share one prompt, which does not describe the data, and differ only in the files the workspace holds.
 Their references in `docs/examples/snow/choice/` all compute the same outputs, since every file holds the station's weather in another form.

@@ -1,0 +1,35 @@
+# Level 5: hourly data, precipitation as the amount fallen in each hour.
+[snow]
+_import_path = "../snow.py"
+
+[inputs.logger]
+path = "../data/logger.nc"
+vars = ["air_temperature", "precipitation"]
+
+# Temperature is a state, so a day's value is the mean over its hours.
+[[resample]]
+vars = ["air_temperature"]
+from = "logger"
+to = ""
+freq = "D"
+
+# Precipitation is an amount per hour, so a day's is the sum over its hours.
+# The sum keeps the hourly label `mm`; the day's total is a depth per day.
+[[resample]]
+vars = ["precipitation"]
+from = "logger"
+to = ""
+freq = "D"
+aggfunc = "sum"
+units = "mm d-1"
+overwrite_units = true
+
+[outputs.daily]
+path = "../results/snow_daily.nc"
+suffix = ""
+vars = ["snow_water_equivalent", "melt"]
+
+[outputs.annual]
+path = "../results/snow_annual.nc"
+suffix = ""
+vars = ["peak_snow_water_equivalent"]

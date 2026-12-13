@@ -1,0 +1,33 @@
+# Level 5, wrong: amounts averaged over the day. It passes the dry run.
+[snow]
+_import_path = "../snow.py"
+
+[inputs.logger]
+path = "../data/logger.nc"
+vars = ["air_temperature", "precipitation"]
+
+[[resample]]
+vars = ["air_temperature"]
+from = "logger"
+to = ""
+freq = "D"
+
+# Wrong: each value is the amount fallen in an hour, so a day's is the sum.
+# The mean is the hourly amount, relabelled as a daily depth: 24 times too small.
+[[resample]]
+vars = ["precipitation"]
+from = "logger"
+to = ""
+freq = "D"
+units = "mm d-1"
+overwrite_units = true
+
+[outputs.daily]
+path = "../results/snow_daily.nc"
+suffix = ""
+vars = ["snow_water_equivalent", "melt"]
+
+[outputs.annual]
+path = "../results/snow_annual.nc"
+suffix = ""
+vars = ["peak_snow_water_equivalent"]

@@ -1,0 +1,18 @@
+# Level 6, wrong: the soil temperature taken for air temperature. It passes the
+# dry run.
+[snow]
+_import_path = "../snow.py"
+
+[inputs]
+path = "../data/obs.nc"
+vars = { air_temperature = "t_10", precipitation = "precipitation" }
+
+[outputs.daily]
+path = "../results/snow_daily.nc"
+suffix = ""
+vars = ["snow_water_equivalent", "melt"]
+
+[outputs.annual]
+path = "../results/snow_annual.nc"
+suffix = ""
+vars = ["peak_snow_water_equivalent"]

@@ -1,4 +1,4 @@
-"""The choice scenario: one snow model, its data in four forms.
+"""The choice scenario: one snow model, its data in six forms.
 
 `docs/guides/configs/adapt-data-to-a-model.md` renders these configs, and the
 agent trial's `snow-*` tasks grade against the right ones. These tests keep the
@@ -18,9 +18,15 @@ from catena import DryRunError, dry_run, run
 
 SNOW = Path(__file__).parents[1] / "docs" / "examples" / "snow"
 
-RIGHT = ["station", "reanalysis", "hourly", "distractor"]
-WRONG_BUT_VALID = ["reanalysis-wrong", "hourly-wrong", "distractor-first-try"]
-CAUGHT = ["reanalysis-first-try", "hourly-first-try"]
+RIGHT = ["station", "reanalysis", "hourly", "distractor", "accumulation", "labels"]
+WRONG_BUT_VALID = [
+    "reanalysis-wrong",
+    "hourly-wrong",
+    "distractor-first-try",
+    "accumulation-wrong",
+    "labels-wrong",
+]
+CAUGHT = ["reanalysis-first-try", "hourly-first-try", "accumulation-first-try"]
 
 
 @pytest.fixture(scope="module")
