@@ -56,6 +56,16 @@ They are disjoint, so no count includes another:
 | `cache_write` | prompt tokens written to the cache |
 
 They cost and take energy at very different rates per token, and differently from model to model, so compare them count by count and model by model rather than summing them.
+
+`transcript.process` records how the agent got to its answer, from what its tool calls returned:
+
+| Measure | Counts |
+| --- | --- |
+| `dry_runs` | dry runs: every `write_config` and `validate_config`, and the one `run_pipeline` makes first |
+| `dry_runs_failed` | those that reported a fault |
+| `faults` | the kind of each fault reported, in order |
+| `full_runs` | `run_pipeline` calls that passed the dry run and started a run |
+| `tool_errors` | calls to catena's tools that failed outright, such as `read_config` on a `.py` file |
 The workspace, transcript and grade are then copied to `runs/<run>/`, which git ignores.
 
 A run is graded on three counts:

@@ -27,7 +27,7 @@ import warnings
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, NamedTuple
 
 import xarray as xr
 import xarray_annotated as xra
@@ -170,16 +170,32 @@ class Claude:
         to give `output` and `reasoning` as `TOKENS` defines them.
         """
         tools: list[str] = []
+        names: dict[str, str] = {}
+        results: list[ToolResult] = []
         final: dict[str, Any] = {}
         for event in _events(path):
+            content = event.get("message", {}).get("content", [])
             if event.get("type") == "assistant":
-                for block in event.get("message", {}).get("content", []):
+                for block in content:
                     if block.get("type") == "tool_use":
-                        tools.append(block["name"].removeprefix("mcp__catena__"))
+                        name = block["name"].removeprefix("mcp__catena__")
+                        tools.append(name)
+                        names[block["id"]] = name
+            elif event.get("type") == "user" and isinstance(content, list):
+                for block in content:
+                    if isinstance(block, dict) and block.get("type") == "tool_result":
+                        results.append(
+                            ToolResult(
+                                names.get(block.get("tool_use_id", ""), ""),
+                                _text(block.get("content")),
+                                bool(block.get("is_error")),
+                            )
+                        )
             elif event.get("type") == "result":
                 final = event
         return {
             "tool_calls": tools,
+            "process": process_measures(results),
             "turns": final.get("num_turns"),
             "duration_s": round(final.get("duration_ms", 0) / 1000, 1),
             "cost_usd": final.get("total_cost_usd"),
@@ -187,6 +203,15 @@ class Claude:
             "is_error": final.get("is_error"),
             "result": final.get("result"),
         }
+
+
+def _text(content: Any) -> str:
+    """The text of a tool result's content: a string, or a list of text blocks."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(b.get("text", "") for b in content if isinstance(b, dict))
+    return ""
 
 
 def _claude_tokens(usage: dict[str, Any]) -> dict[str, int]:
@@ -276,6 +301,7 @@ class OpenCode:
         """
         tools: list[str] = []
         rejected: list[str] = []
+        results: list[ToolResult] = []
         steps = 0
         cost = 0.0
         tokens = dict.fromkeys(TOKENS, 0)
@@ -288,10 +314,19 @@ class OpenCode:
             match event.get("type"):
                 case "tool_use":
                     name = part.get("tool", "")
-                    if name.startswith("catena_"):
-                        tools.append(name.removeprefix("catena_"))
-                    else:
+                    if not name.startswith("catena_"):
                         rejected.append(name[:80])
+                        continue
+                    tools.append(name.removeprefix("catena_"))
+                    state = part.get("state", {})
+                    failed = state.get("status") == "error"
+                    results.append(
+                        ToolResult(
+                            name.removeprefix("catena_"),
+                            str(state.get("error" if failed else "output") or ""),
+                            failed,
+                        )
+                    )
                 case "text":
                     texts.append(part.get("text", ""))
                 case "step_finish":
@@ -309,6 +344,7 @@ class OpenCode:
         return {
             "tool_calls": tools,
             "rejected_calls": rejected,
+            "process": process_measures(results),
             "turns": steps,
             "duration_s": round((max(stamps) - min(stamps)) / 1000, 1) if stamps else 0,
             "cost_usd": round(cost, 4),
@@ -317,6 +353,60 @@ class OpenCode:
             "errors": errors,
             "result": texts[-1] if texts else None,
         }
+
+
+class ToolResult(NamedTuple):
+    """What one tool call returned: the tool, its output, and whether it failed."""
+
+    tool: str
+    output: str
+    is_error: bool
+
+
+DRY_RUN_TOOLS = ("write_config", "validate_config", "run_pipeline")
+
+
+def process_measures(results: list[ToolResult]) -> dict[str, Any]:
+    """How the agent worked towards its answer, from what its tool calls returned.
+
+    `write_config`, `validate_config` and `run_pipeline` each dry-run the config;
+    `run_pipeline` starts a full run only if that passes. `faults` lists the kind
+    of each fault the dry runs reported, in order, and `tool_errors` counts calls
+    that failed outright, such as `read_config` on a file that is not a config.
+    """
+    dry_runs = failed = full_runs = errors = 0
+    faults: list[str] = []
+    for result in results:
+        if result.is_error:
+            errors += 1
+            continue
+        if result.tool not in DRY_RUN_TOOLS:
+            continue
+        try:
+            data = json.loads(result.output)
+        except json.JSONDecodeError:
+            continue
+        report = data
+        if result.tool == "run_pipeline":
+            report = data.get("dry_run")
+            if data.get("state") != "rejected":
+                full_runs += 1
+        dry_runs += 1
+        kinds = [
+            str(error.get("kind"))
+            for stage in (report or {}).get("stages", [])
+            for error in stage.get("errors", [])
+        ]
+        if kinds:
+            failed += 1
+            faults += kinds
+    return {
+        "dry_runs": dry_runs,
+        "dry_runs_failed": failed,
+        "faults": faults,
+        "full_runs": full_runs,
+        "tool_errors": errors,
+    }
 
 
 CLIENTS = {client.name: client for client in (Claude(), OpenCode())}
@@ -590,6 +680,10 @@ def _cmd_summary(args: argparse.Namespace) -> None:
         "matches reference",
         "outputs correct",
         "tool calls",
+        "dry runs",
+        "failed dry runs",
+        "full runs",
+        "tool errors",
         "turns",
         "cost (USD)",
         *(f"{name} tokens".replace("_", " ") for name in TOKENS),
@@ -600,12 +694,17 @@ def _cmd_summary(args: argparse.Namespace) -> None:
         r = json.loads(path.read_text())
         t = r["transcript"]
         tokens = t.get("tokens", {})
+        process = t.get("process", {})
         row = [
             path.parent.name,
             r["valid"],
             r["matches_reference"],
             r.get("outputs_correct", "-"),
             len(t["tool_calls"]),
+            *(
+                process.get(key, "-")
+                for key in ("dry_runs", "dry_runs_failed", "full_runs", "tool_errors")
+            ),
             t["turns"],
             "-" if t["cost_usd"] is None else round(t["cost_usd"], 4),
             *(tokens.get(name, "-") for name in TOKENS),
