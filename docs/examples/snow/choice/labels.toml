@@ -1,0 +1,18 @@
+# Level 6: air temperature is `t_screen`, measured in a Stevenson screen; `t_10`
+# is soil temperature at 10 cm depth. Only the terse long names tell them apart.
+[snow]
+_import_path = "../snow.py"
+
+[inputs]
+path = "../data/obs.nc"
+vars = { air_temperature = "t_screen", precipitation = "precipitation" }
+
+[outputs.daily]
+path = "../results/snow_daily.nc"
+suffix = ""
+vars = ["snow_water_equivalent", "melt"]
+
+[outputs.annual]
+path = "../results/snow_annual.nc"
+suffix = ""
+vars = ["peak_snow_water_equivalent"]

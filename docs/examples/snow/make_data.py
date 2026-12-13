@@ -11,7 +11,12 @@ Writes, under `data/` beside this file:
   the station's daily mean, and precipitation as a rate in mm h-1;
 - `met.nc` and `gauge.nc`: the same two winters split across two files, air
   temperature as `tas` in one, and precipitation beside a soil temperature
-  called `temperature` in the other.
+  called `temperature` in the other;
+- `logger.nc`: the same two winters hourly, precipitation as the amount fallen
+  in each hour (mm), not a rate;
+- `obs.nc`: the same two winters daily, with air temperature as `t_screen` and
+  soil temperature as `t_10`, labelled only "temperature (screen)" and
+  "temperature (10 cm)".
 
 Every file but `station_2024.nc` holds the station's weather, in another form, so
 a correct pipeline on any of them computes the same snowpack.
@@ -149,14 +154,34 @@ def write_inputs(data_dir: Path = DATA_DIR) -> list[Path]:
             "temperature": _soil_temperature(station),
         }
     )
+    hourly = _hourly(station, SEED + 2)
+    # An hour's amount in mm equals its rate in mm h-1, so only the labels change.
+    logger = hourly.assign(
+        precipitation=hourly.precipitation.assign_attrs(
+            units="mm", long_name="precipitation amount in the hour"
+        )
+    )
+    obs = xr.Dataset(
+        {
+            "t_screen": station.air_temperature.assign_attrs(
+                long_name="temperature (screen)"
+            ),
+            "t_10": _soil_temperature(station).assign_attrs(
+                long_name="temperature (10 cm)"
+            ),
+            "precipitation": station.precipitation,
+        }
+    )
     paths = []
     for name, ds in [
         ("station", station),
         ("station_2024", later),
         ("reanalysis", reanalysis),
-        ("hourly", _hourly(station, SEED + 2)),
+        ("hourly", hourly),
         ("met", met),
         ("gauge", gauge),
+        ("logger", logger),
+        ("obs", obs),
     ]:
         path = data_dir / f"{name}.nc"
         ds.to_netcdf(path)

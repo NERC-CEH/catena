@@ -1,4 +1,4 @@
-"""The choice scenario: one snow model, its data in four forms.
+"""The choice scenario: one snow model, its data in six forms.
 
 `docs/guides/configs/adapt-data-to-a-model.md` renders these configs, and the
 agent trial's `snow-*` tasks grade against the right ones. These tests keep the
@@ -17,10 +17,17 @@ import xarray_annotated as xra
 from catena import DryRunError, dry_run, run
 
 SNOW = Path(__file__).parents[1] / "docs" / "examples" / "snow"
+BASELINE = Path(__file__).parents[1] / "dev" / "agent_trial" / "baseline"
 
-RIGHT = ["station", "reanalysis", "hourly", "distractor"]
-WRONG_BUT_VALID = ["reanalysis-wrong", "hourly-wrong", "distractor-first-try"]
-CAUGHT = ["reanalysis-first-try", "hourly-first-try"]
+RIGHT = ["station", "reanalysis", "hourly", "distractor", "accumulation", "labels"]
+WRONG_BUT_VALID = [
+    "reanalysis-wrong",
+    "hourly-wrong",
+    "distractor-first-try",
+    "accumulation-wrong",
+    "labels-wrong",
+]
+CAUGHT = ["reanalysis-first-try", "hourly-first-try", "accumulation-first-try"]
 
 
 @pytest.fixture(scope="module")
@@ -66,3 +73,26 @@ def test_a_wrong_config_passes_the_dry_run_and_computes_otherwise(snow, station,
         outputs = run(snow / "choice" / f"{name}.toml").outputs
     peak = outputs["annual"]["peak_snow_water_equivalent"]
     assert not peak.equals(station["annual"]["peak_snow_water_equivalent"])
+
+
+@pytest.mark.parametrize("variant", ["contracts", "plain"])
+def test_a_baseline_model_computes_the_stations_outputs(snow, station, variant):
+    """The agent trial's no-catena baseline gives agents these copies of snow.py."""
+    path = BASELINE / f"snow_{variant}.py"
+    model = runpy.run_path(str(path))
+    with xr.open_dataset(snow / "data" / "station.nc") as data:
+        weather = data.load()
+    snowfall = model["snowfall"](weather.precipitation, weather.air_temperature)
+    swe = model["snow_water_equivalent"](
+        snowfall, model["potential_melt"](weather.air_temperature)
+    )
+    outputs = {
+        "snow_water_equivalent": swe,
+        "melt": model["melt"](swe, snowfall),
+        "peak_snow_water_equivalent": model["peak_snow_water_equivalent"](swe),
+    }
+    expected = {name: da for ds in station.values() for name, da in ds.items()}
+    for name, da in outputs.items():
+        xr.testing.assert_allclose(
+            da.drop_attrs(), expected[name].drop_attrs().transpose(*da.dims)
+        )

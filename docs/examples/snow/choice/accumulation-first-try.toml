@@ -1,0 +1,24 @@
+# Level 5, first try: the hourly level's config pointed at the logger file.
+[snow]
+_import_path = "../snow.py"
+
+[inputs.logger]
+path = "../data/logger.nc"
+vars = ["air_temperature", "precipitation"]
+units = { precipitation_logger = "mm d-1" }
+
+[[resample]]
+vars = ["air_temperature", "precipitation"]
+from = "logger"
+to = ""
+freq = "D"
+
+[outputs.daily]
+path = "../results/snow_daily.nc"
+suffix = ""
+vars = ["snow_water_equivalent", "melt"]
+
+[outputs.annual]
+path = "../results/snow_annual.nc"
+suffix = ""
+vars = ["peak_snow_water_equivalent"]

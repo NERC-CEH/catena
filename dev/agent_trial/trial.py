@@ -14,9 +14,11 @@ grade into `dev/agent_trial/runs/<run>/`, which git ignores.
 """
 
 import argparse
+import importlib.metadata
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,10 +26,10 @@ import tempfile
 import time
 import tomllib
 import warnings
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, NamedTuple
 
 import xarray as xr
 import xarray_annotated as xra
@@ -39,8 +41,22 @@ HERE = Path(__file__).resolve().parent
 TASKS = HERE / "tasks"
 RUNS = HERE / "runs"
 REPO = HERE.parents[1]
+BASELINE = HERE / "baseline"
 ANSWER = "agent.toml"
+SCRIPT = "agent.py"
 TIMEOUT = 30 * 60
+BASELINE_PROMPT = """
+This workspace holds a degree-day snow model, `snow.py`, and weather data for \
+two sites. Write a Python script, `agent.py`, that runs the model on the data, \
+writing the daily snow water equivalent and melt to `results/snow_daily.nc` and \
+the annual peak snow water equivalent to `results/snow_annual.nc`, as variables \
+named `snow_water_equivalent`, `melt` and `peak_snow_water_equivalent`. \
+`python` on the PATH has xarray installed. Run the script, so that the files \
+exist. When you are done, say which data variable you bound to each model input \
+and why.
+""".strip()
+# The packages of the baseline's Python, at the versions this harness has.
+BASELINE_PACKAGES = ("xarray", "numpy", "pandas", "netCDF4", "xarray-annotated")
 
 
 @dataclass(frozen=True)
@@ -51,6 +67,10 @@ class Task:
     `make_data.py`; `data` keeps only the named files of those it writes, so one
     source can serve several tasks. `reference` is a config under `source`, run
     from the same place in a fresh workspace to give the outputs to compare.
+
+    A task with `baseline` set is the no-catena form of a snow task: the agent
+    writes and runs a script, and `snow.py` is the variant of the model in
+    `baseline/snow_<baseline>.py`.
     """
 
     name: str
@@ -61,6 +81,13 @@ class Task:
     reference: str | None = None
     data: list[str] | None = None
     strip_comments: list[str] = field(default_factory=list)
+    baseline: str | None = None
+
+    def as_baseline(self, variant: str) -> "Task":
+        """This task without catena: a script, on the `variant` model module."""
+        if self.copy != ["snow.py"]:
+            raise SystemExit(f"{self.name} is not a snow task; it has no baseline.")
+        return replace(self, prompt=BASELINE_PROMPT, baseline=variant)
 
     @property
     def source_dir(self) -> Path:
@@ -78,7 +105,10 @@ def build_workspace(task: Task, workspace: Path) -> None:
     source = task.source_dir
     workspace.mkdir(parents=True, exist_ok=True)
     for name in task.copy:
-        text = (source / name).read_text()
+        origin = source / name
+        if task.baseline is not None:
+            origin = BASELINE / f"snow_{task.baseline}.py"
+        text = origin.read_text()
         if name in task.strip_comments:
             text = _strip_comments(text)
         (workspace / name).write_text(text)
@@ -126,6 +156,10 @@ class Claude:
     attempts = 1
     env: ClassVar[dict[str, str]] = {}
 
+    def environment(self, workspace: Path) -> dict[str, str]:
+        """Variables to set for the agent, over the harness's own."""
+        return dict(self.env)
+
     def prepare(self, workspace: Path, model: str) -> Path:
         config = workspace.parent / f"{workspace.name}-mcp.json"
         server = _catena_mcp(workspace)
@@ -170,16 +204,33 @@ class Claude:
         to give `output` and `reasoning` as `TOKENS` defines them.
         """
         tools: list[str] = []
+        names: dict[str, str] = {}
+        results: list[ToolResult] = []
         final: dict[str, Any] = {}
         for event in _events(path):
+            message = event.get("message")
+            content = message.get("content", []) if isinstance(message, dict) else []
             if event.get("type") == "assistant":
-                for block in event.get("message", {}).get("content", []):
+                for block in content:
                     if block.get("type") == "tool_use":
-                        tools.append(block["name"].removeprefix("mcp__catena__"))
+                        name = block["name"].removeprefix("mcp__catena__")
+                        tools.append(name)
+                        names[block["id"]] = name
+            elif event.get("type") == "user" and isinstance(content, list):
+                for block in content:
+                    if isinstance(block, dict) and block.get("type") == "tool_result":
+                        results.append(
+                            ToolResult(
+                                names.get(block.get("tool_use_id", ""), ""),
+                                _text(block.get("content")),
+                                bool(block.get("is_error")),
+                            )
+                        )
             elif event.get("type") == "result":
                 final = event
         return {
             "tool_calls": tools,
+            "process": process_measures(results),
             "turns": final.get("num_turns"),
             "duration_s": round(final.get("duration_ms", 0) / 1000, 1),
             "cost_usd": final.get("total_cost_usd"),
@@ -187,6 +238,15 @@ class Claude:
             "is_error": final.get("is_error"),
             "result": final.get("result"),
         }
+
+
+def _text(content: Any) -> str:
+    """The text of a tool result's content: a string, or a list of text blocks."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(b.get("text", "") for b in content if isinstance(b, dict))
+    return ""
 
 
 def _claude_tokens(usage: dict[str, Any]) -> dict[str, int]:
@@ -221,6 +281,10 @@ class OpenCode:
     name = "opencode"
     attempts = 3
     env: ClassVar[dict[str, str]] = {"OPENCODE_DISABLE_CLAUDE_CODE": "1"}
+
+    def environment(self, workspace: Path) -> dict[str, str]:
+        """Variables to set for the agent, over the harness's own."""
+        return dict(self.env)
 
     def prepare(self, workspace: Path, model: str) -> Path:
         config = workspace / ".opencode" / "opencode.json"
@@ -276,6 +340,7 @@ class OpenCode:
         """
         tools: list[str] = []
         rejected: list[str] = []
+        results: list[ToolResult] = []
         steps = 0
         cost = 0.0
         tokens = dict.fromkeys(TOKENS, 0)
@@ -288,10 +353,19 @@ class OpenCode:
             match event.get("type"):
                 case "tool_use":
                     name = part.get("tool", "")
-                    if name.startswith("catena_"):
-                        tools.append(name.removeprefix("catena_"))
-                    else:
+                    if not name.startswith("catena_"):
                         rejected.append(name[:80])
+                        continue
+                    tools.append(name.removeprefix("catena_"))
+                    state = part.get("state", {})
+                    failed = state.get("status") == "error"
+                    results.append(
+                        ToolResult(
+                            name.removeprefix("catena_"),
+                            str(state.get("error" if failed else "output") or ""),
+                            failed,
+                        )
+                    )
                 case "text":
                     texts.append(part.get("text", ""))
                 case "step_finish":
@@ -309,6 +383,7 @@ class OpenCode:
         return {
             "tool_calls": tools,
             "rejected_calls": rejected,
+            "process": process_measures(results),
             "turns": steps,
             "duration_s": round((max(stamps) - min(stamps)) / 1000, 1) if stamps else 0,
             "cost_usd": round(cost, 4),
@@ -319,7 +394,187 @@ class OpenCode:
         }
 
 
+class ClaudeShell(Claude):
+    """`claude` with a shell and file tools and no catena, for the baseline.
+
+    Bash runs in Claude Code's sandbox, which must be available, with no
+    unsandboxed fallback and no network. Reads of the user's home directory are
+    denied to the sandbox and to the file tools alike, so the agent cannot read
+    catena, its docs or the reference configs, and writes are confined to the
+    workspace. The agent's `python` is a virtual environment beside the
+    workspace, built from the system Python with copies of
+    `BASELINE_PACKAGES` at the versions this harness has: catena is not among
+    them, nothing in it links into the home directory, and the agent cannot
+    write to it.
+
+    On Ubuntu, the sandbox needs AppArmor to let bubblewrap create nested user
+    namespaces; see `README.md`.
+    """
+
+    name = "claude-shell"
+    tools = "Bash,Read,Write,Edit,Glob,Grep"
+
+    def prepare(self, workspace: Path, model: str) -> Path:
+        python = workspace.parent / "python"
+        subprocess.run(
+            ["uv", "venv", "-q", "--python", "/usr/bin/python3", str(python)],
+            check=True,
+        )
+        pins = [f"{p}=={importlib.metadata.version(p)}" for p in BASELINE_PACKAGES]
+        install = ["uv", "pip", "install", "-q", "--link-mode", "copy"]
+        subprocess.run(
+            [*install, "--python", str(python / "bin" / "python"), *pins], check=True
+        )
+        home = str(Path.home())
+        (workspace.parent / "tmp").mkdir(exist_ok=True)
+        settings = workspace.parent / f"{workspace.name}-settings.json"
+        settings.write_text(
+            json.dumps(
+                {
+                    "sandbox": {
+                        "enabled": True,
+                        "failIfUnavailable": True,
+                        "autoAllowBashIfSandboxed": True,
+                        "allowUnsandboxedCommands": False,
+                        "network": {"strictAllowlist": True, "allowedDomains": []},
+                        "filesystem": {
+                            "denyRead": [home],
+                            "allowWrite": [str(workspace)],
+                            "denyWrite": [f"{python}/**"],
+                        },
+                    },
+                    "permissions": {
+                        "blockReadsOutsideWorkingDirectories": True,
+                        "denyInsteadOfPrompting": True,
+                        "disableBypassPermissionsMode": "disable",
+                        "deny": [f"Read(/{home}/**)", "WebFetch", "WebSearch"],
+                    },
+                },
+                indent=2,
+            )
+        )
+        return settings
+
+    def environment(self, workspace: Path) -> dict[str, str]:
+        """Put the baseline's Python first on the PATH, and give it its own `TMPDIR`.
+
+        The sandbox lets commands write to `TMPDIR`, which is otherwise `/tmp`.
+        """
+        python = workspace.parent / "python"
+        return {
+            "PATH": f"{python / 'bin'}{os.pathsep}{os.environ['PATH']}",
+            "VIRTUAL_ENV": str(python),
+            "TMPDIR": str(workspace.parent / "tmp"),
+        }
+
+    def command(self, model: str, config: Path, prompt: str | None) -> list[str]:
+        """The command line; with `prompt`, the run is headless."""
+        command = [
+            "claude",
+            "--model",
+            model,
+            "--settings",
+            str(config),
+            "--strict-mcp-config",
+            "--tools",
+            self.tools,
+            "--allowedTools",
+            self.tools,
+            "--setting-sources",
+            "project",
+        ]
+        if prompt is not None:
+            command += [
+                "-p",
+                prompt,
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--no-session-persistence",
+            ]
+        return command
+
+    def summarise(self, path: Path) -> dict[str, Any]:
+        """As for `claude`, with shell measures in place of catena's."""
+        summary = super().summarise(path)
+        commands: list[str] = []
+        errors = 0
+        for event in _events(path):
+            message = event.get("message")
+            content = message.get("content", []) if isinstance(message, dict) else []
+            if not isinstance(content, list):
+                continue
+            for block in content:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "tool_use" and block.get("name") == "Bash":
+                    commands.append(str(block.get("input", {}).get("command", "")))
+                elif block.get("type") == "tool_result" and block.get("is_error"):
+                    errors += 1
+        summary["process"] = {
+            "bash_calls": len(commands),
+            "python_runs": sum(bool(re.search(r"\bpython", c)) for c in commands),
+            "tool_errors": errors,
+        }
+        return summary
+
+
+class ToolResult(NamedTuple):
+    """What one tool call returned: the tool, its output, and whether it failed."""
+
+    tool: str
+    output: str
+    is_error: bool
+
+
+DRY_RUN_TOOLS = ("write_config", "validate_config", "run_pipeline")
+
+
+def process_measures(results: list[ToolResult]) -> dict[str, Any]:
+    """How the agent worked towards its answer, from what its tool calls returned.
+
+    `write_config`, `validate_config` and `run_pipeline` each dry-run the config;
+    `run_pipeline` starts a full run only if that passes. `faults` lists the kind
+    of each fault the dry runs reported, in order, and `tool_errors` counts calls
+    that failed outright, such as `read_config` on a file that is not a config.
+    """
+    dry_runs = failed = full_runs = errors = 0
+    faults: list[str] = []
+    for result in results:
+        if result.is_error:
+            errors += 1
+            continue
+        if result.tool not in DRY_RUN_TOOLS:
+            continue
+        try:
+            data = json.loads(result.output)
+        except json.JSONDecodeError:
+            continue
+        report = data
+        if result.tool == "run_pipeline":
+            report = data.get("dry_run")
+            if data.get("state") != "rejected":
+                full_runs += 1
+        dry_runs += 1
+        kinds = [
+            str(error.get("kind"))
+            for stage in (report or {}).get("stages", [])
+            for error in stage.get("errors", [])
+        ]
+        if kinds:
+            failed += 1
+            faults += kinds
+    return {
+        "dry_runs": dry_runs,
+        "dry_runs_failed": failed,
+        "faults": faults,
+        "full_runs": full_runs,
+        "tool_errors": errors,
+    }
+
+
 CLIENTS = {client.name: client for client in (Claude(), OpenCode())}
+SHELL = ClaudeShell()
 
 
 def _events(path: Path) -> list[dict[str, Any]]:
@@ -335,9 +590,14 @@ def _events(path: Path) -> list[dict[str, Any]]:
 
 @dataclass
 class Grade:
-    """What a run's `agent.toml` achieved."""
+    """What a run's `agent.toml`, or a baseline run's script, achieved.
+
+    A baseline run is graded on the files its script wrote: `dry_run_ok` does
+    not apply to it, and `matches_reference` is None.
+    """
 
     answered: bool = False
+    script: bool = False
     dry_run_ok: bool = False
     faults: list[str] = field(default_factory=list)
     outputs_missing: list[str] = field(default_factory=list)
@@ -347,12 +607,18 @@ class Grade:
 
     @property
     def valid(self) -> bool:
-        """The config passes a dry run and writes every output the task asks for."""
-        return self.dry_run_ok and not self.outputs_missing
+        """The config passes a dry run and writes every output the task asks for.
+
+        For a script, it wrote every output the task asks for.
+        """
+        ok = self.answered if self.script else self.dry_run_ok
+        return ok and not self.outputs_missing
 
     @property
-    def matches_reference(self) -> bool:
+    def matches_reference(self) -> bool | None:
         """It also loads every file variable the reference loads."""
+        if self.script:
+            return None
         return self.valid and not self.reference_mismatches
 
     @property
@@ -363,6 +629,8 @@ class Grade:
 
 def grade(task: Task, workspace: Path) -> Grade:
     """Grade the config the agent wrote to `workspace/agent.toml`."""
+    if task.baseline is not None:
+        return _grade_script(task, workspace)
     answer = workspace / ANSWER
     result = Grade(answered=answer.is_file())
     if not result.answered:
@@ -409,6 +677,28 @@ def grade(task: Task, workspace: Path) -> Grade:
     return result
 
 
+def _grade_script(task: Task, workspace: Path) -> Grade:
+    """Grade a baseline run on the variables its script wrote under `results/`."""
+    result = Grade(answered=(workspace / SCRIPT).is_file(), script=True)
+    agent: dict[str, xr.DataArray] = {}
+    for path in sorted((workspace / "results").glob("*.nc")):
+        try:
+            with xr.open_dataset(path) as ds:
+                agent |= {str(k): v.load() for k, v in ds.data_vars.items()}
+        except Exception as exc:
+            result.run_error = f"{path.name}: {type(exc).__name__}: {exc}"
+    result.outputs_missing = sorted(set(task.outputs) - set(agent))
+    if not result.valid:
+        return result
+    with tempfile.TemporaryDirectory(prefix="catena-grade-") as tmp:
+        reference = replace(task, baseline=None)
+        expected = _run_outputs(_reference_workspace(reference, Path(tmp)))
+    result.output_mismatches = _output_mismatches(
+        {name: expected[name] for name in task.outputs}, agent
+    )
+    return result
+
+
 def _reference_workspace(task: Task, root: Path) -> Path:
     """Build a fresh workspace with the reference config in it; return its path."""
     assert task.reference is not None
@@ -440,11 +730,11 @@ def _output_mismatches(
         if name not in agent:
             mismatches[name] = f"not written; the run wrote {sorted(agent)}"
             continue
+        got = agent[name].reset_coords(drop=True).drop_attrs()
+        if set(got.dims) == set(want.dims):
+            got = got.transpose(*want.dims)
         try:
-            xr.testing.assert_allclose(
-                agent[name].reset_coords(drop=True).drop_attrs(),
-                want.reset_coords(drop=True).drop_attrs(),
-            )
+            xr.testing.assert_allclose(got, want.reset_coords(drop=True).drop_attrs())
         except AssertionError as exc:
             mismatches[name] = str(exc).splitlines()[0]
     return mismatches
@@ -486,7 +776,8 @@ def run_once(task: Task, client: Claude | OpenCode, model: str) -> Path:
     `transcript-<n>.jsonl`.
     """
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
-    run_dir = RUNS / f"{stamp}-{task.name}-{client.name}-{model.replace('/', '-')}"
+    label = client.name if task.baseline is None else f"{client.name}-{task.baseline}"
+    run_dir = RUNS / f"{stamp}-{task.name}-{label}-{model.replace('/', '-')}"
     run_dir.mkdir(parents=True)
     attempt = 0
     while True:
@@ -499,6 +790,7 @@ def run_once(task: Task, client: Claude | OpenCode, model: str) -> Path:
     record = {
         "task": task.name,
         "client": client.name,
+        "baseline": task.baseline,
         "model": model,
         "attempts": attempt,
         "exit_code": exit_code,
@@ -527,7 +819,7 @@ def _attempt(
             proc = subprocess.run(
                 client.command(model, config, task.prompt),
                 cwd=workspace,
-                env=os.environ | client.env,
+                env=os.environ | client.environment(workspace),
                 stdout=out,
                 stderr=subprocess.PIPE,
                 text=True,
@@ -556,8 +848,13 @@ def _model(args: argparse.Namespace) -> str:
 def _cmd_run(args: argparse.Namespace) -> None:
     task = Task.load(args.task)
     model = _model(args)
+    client = CLIENTS[args.client]
+    if args.baseline is not None:
+        if args.client != "claude":
+            sys.exit("--baseline runs on claude only.")
+        task, client = task.as_baseline(args.baseline), SHELL
     for _ in range(args.repeat):
-        run_dir = run_once(task, CLIENTS[args.client], model)
+        run_dir = run_once(task, client, model)
         record = json.loads((run_dir / "run.json").read_text())
         print(
             f"{run_dir.name}: valid={record['valid']} "
@@ -569,7 +866,10 @@ def _cmd_run(args: argparse.Namespace) -> None:
 
 def _cmd_grade(args: argparse.Namespace) -> None:
     record = json.loads((args.run / "run.json").read_text())
-    result = grade(Task.load(record["task"]), args.run / "workspace")
+    task = Task.load(record["task"])
+    if record.get("baseline") is not None:
+        task = task.as_baseline(record["baseline"])
+    result = grade(task, args.run / "workspace")
     print(
         json.dumps(
             asdict(result)
@@ -590,6 +890,10 @@ def _cmd_summary(args: argparse.Namespace) -> None:
         "matches reference",
         "outputs correct",
         "tool calls",
+        "dry runs",
+        "failed dry runs",
+        "full runs",
+        "tool errors",
         "turns",
         "cost (USD)",
         *(f"{name} tokens".replace("_", " ") for name in TOKENS),
@@ -600,12 +904,17 @@ def _cmd_summary(args: argparse.Namespace) -> None:
         r = json.loads(path.read_text())
         t = r["transcript"]
         tokens = t.get("tokens", {})
+        process = t.get("process", {})
         row = [
             path.parent.name,
             r["valid"],
             r["matches_reference"],
             r.get("outputs_correct", "-"),
             len(t["tool_calls"]),
+            *(
+                process.get(key, "-")
+                for key in ("dry_runs", "dry_runs_failed", "full_runs", "tool_errors")
+            ),
             t["turns"],
             "-" if t["cost_usd"] is None else round(t["cost_usd"], 4),
             *(tokens.get(name, "-") for name in TOKENS),
@@ -624,7 +933,7 @@ def _cmd_setup(args: argparse.Namespace) -> None:
     config = client.prepare(workspace, model)
     (workspace.parent / f"{workspace.name}-prompt.md").write_text(task.prompt + "\n")
     command = " ".join(
-        [f"{key}={value}" for key, value in client.env.items()]
+        [f"{key}={value}" for key, value in client.environment(workspace).items()]
         + [
             f"'{part}'" if not part or " " in part or "*" in part else part
             for part in client.command(model, config, None)
@@ -648,6 +957,11 @@ def main(argv: list[str] | None = None) -> None:
         "--model", help="Default sonnet for claude; provider/model for opencode."
     )
     run.add_argument("--repeat", type=int, default=1)
+    run.add_argument(
+        "--baseline",
+        choices=["contracts", "plain"],
+        help="Run the task without catena: a script, on this variant of snow.py.",
+    )
     run.set_defaults(func=_cmd_run)
 
     grade_ = sub.add_parser("grade", help="Grade a finished run again.")
