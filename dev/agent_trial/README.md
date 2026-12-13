@@ -78,6 +78,49 @@ A config can be valid and still not match: in `fix`, declaring the faked satelli
 Contracts catch inconsistent declarations, not a wrong choice that happens to be consistent.
 Likewise a config can match and still be wrong: in `snow-reanalysis`, converting `tp` with `* 3600` binds the right variable, passes the dry run, and feeds the model precipitation 24 times too small.
 
+## Baseline without catena
+
+`--baseline contracts` or `--baseline plain` runs a snow task without catena, to compare what catena costs and saves:
+
+```sh
+uv run python dev/agent_trial/trial.py run snow-labels --baseline plain --model haiku
+```
+
+The agent is asked to write and run a script, `agent.py`, that writes the same outputs.
+It gets a shell and file tools in place of catena's, and one of two copies of the model as `snow.py`, from `baseline/`:
+
+| Variant | `snow.py` |
+| --- | --- |
+| `contracts` | the model with its xarray-annotated contracts, and catena's one helper inlined |
+| `plain` | the model as plain functions, with each input's and output's units in its docstring |
+
+A test (`tests/test_choice_scenario.py`) checks that both compute the station's outputs.
+The run is graded on the variables the script wrote under `results/`, against the outputs of the task's catena reference config; `matches_reference` does not apply and is `null`.
+`transcript.process` counts Bash calls, those that ran Python, and failed tool calls.
+
+Bash runs in Claude Code's sandbox, and the run fails rather than run without it.
+The agent cannot read your home directory, so not catena, its docs or the reference configs; it cannot reach the network; and it can write only to its workspace.
+Its `python` is a virtual environment beside the workspace, from the system Python, with the harness's versions of xarray and its neighbours and without catena.
+
+On Ubuntu, AppArmor's `bwrap-userns-restrict` profile stops the sandbox starting (`apply-seccomp: ... nested userns is capability-restricted`).
+The fix in Claude Code's sandbox troubleshooting docs, a profile letting `/usr/bin/bwrap` create user namespaces, takes effect only with the packaged profile disabled:
+
+```sh
+printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n  include if exists <local/bwrap>\n}\n' | sudo tee /etc/apparmor.d/bwrap
+sudo ln -s /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/
+sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+sudo apparmor_parser -r /etc/apparmor.d/bwrap
+```
+
+This lets any program use bubblewrap to create unprivileged user namespaces, which Ubuntu restricts by default.
+To restore the default:
+
+```sh
+sudo rm /etc/apparmor.d/disable/bwrap-userns-restrict /etc/apparmor.d/bwrap
+sudo apparmor_parser -R /etc/apparmor.d/bwrap
+sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+```
+
 ## Recording a demo
 
 `setup` builds a workspace and prints the command that starts an interactive session with the same restrictions, for either client:
