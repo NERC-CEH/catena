@@ -105,6 +105,15 @@ def _catena_mcp(workspace: Path) -> list[str]:
     return [str(Path(sys.executable).parent / "catena-mcp"), "--root", str(workspace)]
 
 
+TOKENS = ("input", "output", "reasoning", "cache_read", "cache_write")
+"""The token counts a run records, disjoint, so that none includes another.
+
+`input` excludes tokens read from or written to the prompt cache, and `output`
+excludes `reasoning`; a provider that does not report reasoning apart from its
+output counts it in `output`.
+"""
+
+
 class Claude:
     """`claude`, restricted to catena's MCP tools.
 
@@ -155,7 +164,11 @@ class Claude:
         return command
 
     def summarise(self, path: Path) -> dict[str, Any]:
-        """Pull the tool calls and the final result out of a stream-json transcript."""
+        """Pull the tool calls and the final result out of a stream-json transcript.
+
+        `output_tokens` includes the thinking tokens, which are taken out of it
+        to give `output` and `reasoning` as `TOKENS` defines them.
+        """
         tools: list[str] = []
         final: dict[str, Any] = {}
         for event in _events(path):
@@ -170,9 +183,22 @@ class Claude:
             "turns": final.get("num_turns"),
             "duration_s": round(final.get("duration_ms", 0) / 1000, 1),
             "cost_usd": final.get("total_cost_usd"),
+            "tokens": _claude_tokens(final.get("usage", {})),
             "is_error": final.get("is_error"),
             "result": final.get("result"),
         }
+
+
+def _claude_tokens(usage: dict[str, Any]) -> dict[str, int]:
+    """The `TOKENS` counts in the `usage` of a `claude` result event."""
+    reasoning = usage.get("output_tokens_details", {}).get("thinking_tokens", 0)
+    return {
+        "input": usage.get("input_tokens", 0),
+        "output": usage.get("output_tokens", 0) - reasoning,
+        "reasoning": reasoning,
+        "cache_read": usage.get("cache_read_input_tokens", 0),
+        "cache_write": usage.get("cache_creation_input_tokens", 0),
+    }
 
 
 class OpenCode:
@@ -244,14 +270,15 @@ class OpenCode:
         """Pull the tool calls and the final result out of a `--format json` run.
 
         A call to a tool that is not catena's, which OpenCode refuses, is listed
-        in `rejected_calls`. Subscription models report a cost of 0, so tokens
-        are summed as well.
+        in `rejected_calls`. Each token count is summed over the run's steps;
+        OpenCode reports them as `TOKENS` defines them. Subscription models
+        report a cost of 0.
         """
         tools: list[str] = []
         rejected: list[str] = []
         steps = 0
         cost = 0.0
-        tokens = {"input": 0, "output": 0, "reasoning": 0, "cache_read": 0}
+        tokens = dict.fromkeys(TOKENS, 0)
         texts: list[str] = []
         errors: list[str] = []
         stamps: list[int] = []
@@ -273,7 +300,9 @@ class OpenCode:
                     used = part.get("tokens", {})
                     for key in ("input", "output", "reasoning"):
                         tokens[key] += used.get(key, 0)
-                    tokens["cache_read"] += used.get("cache", {}).get("read", 0)
+                    cache = used.get("cache", {})
+                    tokens["cache_read"] += cache.get("read", 0)
+                    tokens["cache_write"] += cache.get("write", 0)
                 case "error":
                     error = event.get("error", {})
                     errors.append(f"{error.get('type')}: {error.get('message')}")
@@ -555,19 +584,33 @@ def _cmd_grade(args: argparse.Namespace) -> None:
 
 
 def _cmd_summary(args: argparse.Namespace) -> None:
-    print(
-        "| run | valid | matches reference | outputs correct | tool calls | turns "
-        "| cost (USD) |"
-    )
-    print("| --- | --- | --- | --- | --- | --- | --- |")
+    columns = [
+        "run",
+        "valid",
+        "matches reference",
+        "outputs correct",
+        "tool calls",
+        "turns",
+        "cost (USD)",
+        *(f"{name} tokens".replace("_", " ") for name in TOKENS),
+    ]
+    print("| " + " | ".join(columns) + " |")
+    print("|" + " --- |" * len(columns))
     for path in sorted(RUNS.glob("*/run.json")):
         r = json.loads(path.read_text())
         t = r["transcript"]
-        print(
-            f"| {path.parent.name} | {r['valid']} | {r['matches_reference']} | "
-            f"{r.get('outputs_correct', '-')} | "
-            f"{len(t['tool_calls'])} | {t['turns']} | {t['cost_usd']} |"
-        )
+        tokens = t.get("tokens", {})
+        row = [
+            path.parent.name,
+            r["valid"],
+            r["matches_reference"],
+            r.get("outputs_correct", "-"),
+            len(t["tool_calls"]),
+            t["turns"],
+            "-" if t["cost_usd"] is None else round(t["cost_usd"], 4),
+            *(tokens.get(name, "-") for name in TOKENS),
+        ]
+        print("| " + " | ".join(str(cell) for cell in row) + " |")
 
 
 def _cmd_setup(args: argparse.Namespace) -> None:
