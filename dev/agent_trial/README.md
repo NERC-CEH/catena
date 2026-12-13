@@ -5,6 +5,7 @@ It is how a change to a tool description or the agent guide (`src/catena/mcp/gui
 
 ```sh
 uv run python dev/agent_trial/trial.py run rebuild --model sonnet --repeat 3
+uv run python dev/agent_trial/trial.py run snow-station --client opencode --model opencode-go/claude-haiku-5-5
 uv run python dev/agent_trial/trial.py summary
 ```
 
@@ -27,7 +28,19 @@ Their references in `docs/examples/snow/choice/` all compute the same outputs, s
 ## Runs
 
 Each run builds a workspace in a temporary directory outside any repository, so the agent finds no `CLAUDE.md` or `AGENTS.md`.
-`claude` runs with `--tools ""`, so the MCP tools are the only tools it has, and `--setting-sources project`, so your own instructions stay out.
+`--client` picks the agent, `claude` (the default) or `opencode`, and either way catena's MCP tools are the only tools it has:
+
+| Client | `--model` | Restriction | Your instructions kept out by |
+| --- | --- | --- | --- |
+| `claude` | `sonnet`, `haiku`, ...; default `sonnet` | `--tools ""` | `--setting-sources project` |
+| `opencode` | `provider/model`, as `opencode models` lists them; required | permissions denying every action but `catena_*`, in `<workspace>/.opencode/opencode.json`, which `list_files` does not show | `OPENCODE_DISABLE_CLAUDE_CODE=1` |
+
+Both clients pass the server's `instructions` (the agent guide) to the model.
+`opencode` runs with `--standalone`, so each run has a private server that reads the workspace's config.
+OpenCode 2.5.1 sends the prompt without waiting for MCP servers to connect, and catena-mcp takes longer to start than it waits, so an `opencode` agent is sometimes offered no catena tools.
+An attempt that calls no catena tool is therefore retried in a fresh workspace, up to three attempts; `run.json` records `attempts`, and the discarded transcripts are kept as `transcript-<n>.jsonl`.
+Run `opencode` trials one at a time: run alongside each other, catena-mcp starts too slowly for the fast models to get tools at all, even in three attempts.
+Models on a subscription report a cost of 0, so an `opencode` run's summary also sums the tokens used.
 The workspace, transcript and grade are then copied to `runs/<run>/`, which git ignores.
 
 A run is graded on three counts:
@@ -42,7 +55,7 @@ Likewise a config can match and still be wrong: in `snow-reanalysis`, converting
 
 ## Recording a demo
 
-`setup` builds a workspace and prints the command that starts an interactive session with the same restrictions:
+`setup` builds a workspace and prints the command that starts an interactive session with the same restrictions, for either client:
 
 ```sh
 uv run python dev/agent_trial/trial.py setup fix /tmp/demo
