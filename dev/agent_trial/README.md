@@ -3,6 +3,20 @@
 Runs an agent on a catena task with only `catena-mcp`'s tools, and grades the config it writes.
 It is how a change to a tool description or the agent guide (`src/catena/mcp/guide.md`) is judged: run the tasks before and after, and compare.
 
+The `justfile` here runs the experiments: `just` in this directory lists its recipes, and `just -f dev/agent_trial/justfile <recipe>` runs one from the repository root.
+
+| Recipe | Runs |
+| --- | --- |
+| `run <task> <model> [args]` | one task, passing any other `trial.py run` options |
+| `catena-claude [tasks] [models] [repeat]` | each task with catena, through `claude` |
+| `catena-opencode [tasks] [models] [repeat]` | each task with catena, through OpenCode, one at a time |
+| `baseline [tasks] [models] [repeat] [variants]` | each task without catena, in both variants |
+| `all [tasks] [repeat]` | all three, on the same tasks |
+| `summary`, `grade <run>` | `trial.py summary` and `grade` |
+
+The task and model lists are space-separated, and default to every snow task, Haiku and Sonnet, and the three flash models: `just all "snow-accumulation snow-labels" 2`.
+Or call `trial.py` directly:
+
 ```sh
 uv run python dev/agent_trial/trial.py run rebuild --model sonnet --repeat 3
 uv run python dev/agent_trial/trial.py run snow-station --client opencode --model opencode-go/claude-haiku-5-5
@@ -103,23 +117,9 @@ The agent cannot read your home directory, so not catena, its docs or the refere
 Its `python` is a virtual environment beside the workspace, from the system Python, with the harness's versions of xarray and its neighbours and without catena.
 
 On Ubuntu, AppArmor's `bwrap-userns-restrict` profile stops the sandbox starting (`apply-seccomp: ... nested userns is capability-restricted`).
-The fix in Claude Code's sandbox troubleshooting docs, a profile letting `/usr/bin/bwrap` create user namespaces, takes effect only with the packaged profile disabled:
-
-```sh
-printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n  include if exists <local/bwrap>\n}\n' | sudo tee /etc/apparmor.d/bwrap
-sudo ln -s /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/
-sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
-sudo apparmor_parser -r /etc/apparmor.d/bwrap
-```
-
-This lets any program use bubblewrap to create unprivileged user namespaces, which Ubuntu restricts by default.
-To restore the default:
-
-```sh
-sudo rm /etc/apparmor.d/disable/bwrap-userns-restrict /etc/apparmor.d/bwrap
-sudo apparmor_parser -R /etc/apparmor.d/bwrap
-sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
-```
+The fix in Claude Code's sandbox troubleshooting docs, a profile letting `/usr/bin/bwrap` create user namespaces, takes effect only with the packaged profile disabled.
+`just apparmor-allow` does both, after asking; `just apparmor-restore` undoes them, and `just apparmor-status` shows which is in place.
+The change lets any program use bubblewrap to create unprivileged user namespaces, which Ubuntu restricts by default, so restore it when you are done.
 
 ## Recording a demo
 

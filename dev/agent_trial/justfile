@@ -1,0 +1,98 @@
+# Agent trial recipes: `just <recipe>` from this directory, or
+# `just -f dev/agent_trial/justfile <recipe>` from the repository root.
+# Recipes run from the repository root, where `uv run` finds catena.
+
+set working-directory := '../..'
+
+trial := "uv run python dev/agent_trial/trial.py"
+
+# The task sets the recipes run by default.
+snow := "snow-station snow-reanalysis snow-hourly snow-distractor snow-accumulation snow-labels"
+claude := "haiku sonnet"
+flash := "opencode-go/deepseek-v4.1-flash opencode-go/qwen3.8-flash opencode-go/glm-5.3-flash"
+
+# The baseline's sandbox needs bubblewrap to create nested user namespaces,
+# which Ubuntu's packaged `bwrap-userns-restrict` profile forbids. Both profiles
+# are named `bwrap`, so the packaged one must be disabled for this one to apply.
+profile := "/etc/apparmor.d/bwrap"
+packaged := "/etc/apparmor.d/bwrap-userns-restrict"
+disabled := "/etc/apparmor.d/disable/bwrap-userns-restrict"
+
+# List the recipes
+default:
+    @just --justfile {{ justfile() }} --list
+
+# Let bubblewrap create nested user namespaces, for the baseline's sandbox (Ubuntu)
+[confirm("This lets any program use bubblewrap to create unprivileged user namespaces, which Ubuntu restricts by default. Continue?")]
+[linux]
+apparmor-allow:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n  include if exists <local/bwrap>\n}\n' \
+        | sudo tee {{ profile }} >/dev/null
+    sudo ln -sf {{ packaged }} {{ disabled }}
+    sudo apparmor_parser -R {{ packaged }} 2>/dev/null || true
+    sudo apparmor_parser -r {{ profile }}
+    echo "bubblewrap may now create nested user namespaces; 'just apparmor-restore' undoes it."
+
+# Restore Ubuntu's default restriction on bubblewrap
+[linux]
+apparmor-restore:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    sudo rm -f {{ disabled }}
+    if [ -f {{ profile }} ]; then
+        sudo apparmor_parser -R {{ profile }} 2>/dev/null || true
+        sudo rm {{ profile }}
+    fi
+    sudo apparmor_parser -r {{ packaged }}
+    echo "Restored: the baseline's sandbox will not start until 'just apparmor-allow'."
+
+# Show which bubblewrap profile is in place
+[linux]
+apparmor-status:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    echo "kernel.apparmor_restrict_unprivileged_userns = $(sysctl -n kernel.apparmor_restrict_unprivileged_userns)"
+    if [ -f {{ profile }} ]; then echo "{{ profile }}: present"; else echo "{{ profile }}: absent"; fi
+    if [ -e {{ disabled }} ]; then echo "{{ packaged }}: disabled"; else echo "{{ packaged }}: enabled"; fi
+    sudo aa-status | grep -i bwrap || echo "no bwrap profile loaded"
+
+# Run one task: `just run snow-labels haiku --repeat 2`, `--client opencode`, `--baseline plain`
+run task model *args:
+    {{ trial }} run {{ task }} --model {{ model }} {{ args }}
+
+# Each task with catena, through claude
+catena-claude tasks=snow models=claude repeat="2":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for model in {{ models }}; do for task in {{ tasks }}; do
+        {{ trial }} run "$task" --model "$model" --repeat {{ repeat }}
+    done; done
+
+# Each task with catena, through OpenCode, one run at a time (see README)
+catena-opencode tasks=snow models=flash repeat="2":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for model in {{ models }}; do for task in {{ tasks }}; do
+        {{ trial }} run "$task" --client opencode --model "$model" --repeat {{ repeat }}
+    done; done
+
+# Each task without catena, in both baseline variants (needs `apparmor-allow` on Ubuntu)
+baseline tasks=snow models=claude repeat="2" variants="contracts plain":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for variant in {{ variants }}; do for model in {{ models }}; do for task in {{ tasks }}; do
+        {{ trial }} run "$task" --baseline "$variant" --model "$model" --repeat {{ repeat }}
+    done; done; done
+
+# Every arm on the same tasks: catena through claude and OpenCode, and the baseline
+all tasks=snow repeat="2": (catena-claude tasks claude repeat) (catena-opencode tasks flash repeat) (baseline tasks claude repeat)
+
+# Tabulate every run
+summary:
+    {{ trial }} summary
+
+# Grade a finished run again
+grade run:
+    {{ trial }} grade {{ run }}
